@@ -21,6 +21,7 @@ use crate::traits::sam_index::SamIndex;
 use serde::{Deserialize, Serialize};
 use crate::api::parsing_error::ParsingError;
 use crate::api::search_error::SearchError;
+use crate::byte_util::{ read_u32, read_u64 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct BaiIndex {
@@ -70,7 +71,8 @@ impl BaiIndex {
 
         bai_index.magic.copy_from_slice(&bytes[i..i + 4]);
         i += 4;
-        bai_index.n_ref = u32::from_le_bytes(bytes[i..i + 4].try_into()?);
+
+        bai_index.n_ref = read_u32(&bytes, i)?;
         i += 4;
 
         // Read references
@@ -78,17 +80,21 @@ impl BaiIndex {
 
             let mut chr_idx = ChrIdx::new();
 
-            let n_bin = u32::from_le_bytes(bytes[i..i + 4].try_into()?);
+            let n_bin = read_u32(&bytes, i)?;
             i += 4;
 
             // Read bins
             for _ in 0..n_bin {
 
-                let bin_number = u32::from_le_bytes(bytes[i..i + 4].try_into()?);
+                let bin_number = read_u32(&bytes, i)?;
                 i += 4;
 
-                let n_chunk = u32::from_le_bytes(bytes[i..i + 4].try_into()?);
+                let n_chunk = read_u32(&bytes, i)?;
                 i += 4;
+
+                if n_chunk >= u32::MAX {
+                    return Err(ParsingError::FormatError("Corrupt index".to_string()));
+                }
 
                 let mut chunks = Vec::with_capacity(n_chunk as usize);
 
@@ -113,18 +119,22 @@ impl BaiIndex {
                 });
             }
 
-            let n_intv = u32::from_le_bytes(bytes[i..i + 4].try_into()?);
+            let n_intv = read_u32(&bytes, i)?;
             i += 4;
+
+            if n_intv >= u32::MAX {
+                return Err(ParsingError::FormatError("Corrupt index".to_string()));
+            }
 
             // Read intervals
             for _ in 0..n_intv {
-                let interval = u64::from_le_bytes(bytes[i..i + 8].try_into()?);
+                let interval = read_u64(&bytes, i)?;
                 i += 8;
                 chr_idx.intervals.push(interval);
             }
             bai_index.references.push(chr_idx);
         }
-        bai_index.n_no_coor = u64::from_le_bytes(bytes[i..i + 8].try_into()?);
+        bai_index.n_no_coor = read_u64(&bytes, i)?;
 
         Ok(bai_index)
     }
