@@ -16,7 +16,6 @@
 use std::sync::Arc;
 
 use rig_agent::tool::{Tool, ToolContext as RigToolContext, ToolExecutionError};
-use seqa_core::api::parsing_error::ParsingError;
 use seqa_core::api::search::search_features;
 use seqa_core::api::search_error::SearchError;
 use seqa_core::api::search_options::SearchOptions;
@@ -25,25 +24,9 @@ use seqa_core::coordinate::Coordinate;
 use seqa_core::models::coordinate_system::CoordinateSystem;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use thiserror::Error;
 
-use super::{LocalPathNotAllowed, ToolContext, model_visible_error};
+use super::{ToolContext, model_visible_error};
 use crate::summary::count_summary;
-
-#[derive(Debug, Error)]
-pub(crate) enum SearchFileError {
-    #[error(transparent)]
-    LocalPath(#[from] LocalPathNotAllowed),
-    #[error("Invalid coordinate {coordinate}: {source}")]
-    InvalidCoordinate {
-        coordinate: String,
-        source: ParsingError,
-    },
-    #[error("Could not build the search options for {path}: {source}")]
-    Options { path: String, source: ParsingError },
-    #[error("Search of {path} failed: {source}")]
-    Search { path: String, source: SearchError },
-}
 
 #[derive(Deserialize)]
 pub(crate) struct SearchFileArguments {
@@ -59,7 +42,7 @@ impl Tool for SearchFile {
     const NAME: &'static str = "search_file";
     type Args = SearchFileArguments;
     type Output = Value;
-    type Error = SearchFileError;
+    type Error = SearchError;
 
     fn description(&self) -> String {
         "Search one genomic file (BAM, VCF, BED, BedGraph, GFF, GTF, FASTA, BigWig, BigBed) for one or more regions and send the header and records to the user's display. You receive only the header line count and record count.".to_string()
@@ -91,12 +74,7 @@ impl Tool for SearchFile {
     ) -> Result<Self::Output, Self::Error> {
         self.context.check_local_path(&arguments.path)?;
         let options = build_options(&arguments)?;
-        let result = search_features(&self.context.store_service, &options)
-            .await
-            .map_err(|source| SearchFileError::Search {
-                path: arguments.path.clone(),
-                source,
-            })?;
+        let result = search_features(&self.context.store_service, &options).await?;
         let header = header_items(&result);
         let records = record_items(&result);
         let header_line_count = header.len();
@@ -113,24 +91,14 @@ impl Tool for SearchFile {
     }
 }
 
-fn build_options(arguments: &SearchFileArguments) -> Result<SearchOptions, SearchFileError> {
+fn build_options(arguments: &SearchFileArguments) -> Result<SearchOptions, SearchError> {
     check_coordinates(&arguments.coordinates)?;
-    SearchOptions::new(&arguments.path, &arguments.coordinates).map_err(|source| {
-        SearchFileError::Options {
-            path: arguments.path.clone(),
-            source,
-        }
-    })
+    Ok(SearchOptions::new(&arguments.path, &arguments.coordinates)?)
 }
 
-fn check_coordinates(coordinates: &[String]) -> Result<(), SearchFileError> {
+fn check_coordinates(coordinates: &[String]) -> Result<(), SearchError> {
     for coordinate in coordinates {
-        Coordinate::new(coordinate, CoordinateSystem::OneBasedClosed).map_err(|source| {
-            SearchFileError::InvalidCoordinate {
-                coordinate: coordinate.clone(),
-                source,
-            }
-        })?;
+        Coordinate::new(coordinate, CoordinateSystem::OneBasedClosed)?;
     }
     Ok(())
 }

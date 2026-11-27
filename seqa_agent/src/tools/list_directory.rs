@@ -13,6 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use seqa_core::api::search_error::SearchError;
 use std::sync::Arc;
 
 use rig_agent::tool::{Tool, ToolContext as RigToolContext, ToolExecutionError};
@@ -23,14 +24,14 @@ use thiserror::Error;
 use url::Url;
 
 use super::{
-    LocalPathNotAllowed, ToolContext, is_windows_drive_path, model_visible_error, serialize_items,
+    ToolContext, is_windows_drive_path, model_visible_error, serialize_items,
 };
 use crate::summary::item_summary;
 
 #[derive(Debug, Error)]
 pub(crate) enum ListDirectoryError {
     #[error(transparent)]
-    LocalPath(#[from] LocalPathNotAllowed),
+    LocalPath(#[from] SearchError),
     #[error("Could not list {uri}: {source}")]
     List { uri: String, source: StoreError },
     #[error("Could not serialize the listing of {uri}: {source}")]

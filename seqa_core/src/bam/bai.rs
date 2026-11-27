@@ -21,7 +21,7 @@ use crate::traits::sam_index::SamIndex;
 use serde::{Deserialize, Serialize};
 use crate::api::parsing_error::ParsingError;
 use crate::api::search_error::SearchError;
-use crate::byte_util::{ read_u32, read_u64 };
+use crate::byte_util::{ read_slice, read_u32, read_u64 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct BaiIndex {
@@ -62,17 +62,17 @@ impl BaiIndex {
             idx_path,
             no_cache
         ).await.map_err(|e| SearchError::ReadError { path: idx_path.to_string(), source: e })?;
-        Ok(BaiIndex::from_bytes(bytes)?)
+        Ok(BaiIndex::from_bytes(&bytes)?)
     }
 
-    pub fn from_bytes(bytes: Vec<u8>) -> Result<Self, ParsingError> {
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, ParsingError> {
         let mut i = 0;
         let mut bai_index = BaiIndex::new();
 
-        bai_index.magic.copy_from_slice(&bytes[i..i + 4]);
+        bai_index.magic.copy_from_slice(read_slice(bytes, i, 4)?);
         i += 4;
 
-        bai_index.n_ref = read_u32(&bytes, i)?;
+        bai_index.n_ref = read_u32(bytes, i)?;
         i += 4;
 
         // Read references
@@ -80,19 +80,19 @@ impl BaiIndex {
 
             let mut chr_idx = ChrIdx::new();
 
-            let n_bin = read_u32(&bytes, i)?;
+            let n_bin = read_u32(bytes, i)?;
             i += 4;
 
             // Read bins
             for _ in 0..n_bin {
 
-                let bin_number = read_u32(&bytes, i)?;
+                let bin_number = read_u32(bytes, i)?;
                 i += 4;
 
-                let n_chunk = read_u32(&bytes, i)?;
+                let n_chunk = read_u32(bytes, i)?;
                 i += 4;
 
-                if n_chunk >= u32::MAX {
+                if n_chunk == u32::MAX {
                     return Err(ParsingError::FormatError("Corrupt index".to_string()));
                 }
 
@@ -100,7 +100,8 @@ impl BaiIndex {
 
                 // Read chunks for this bin
                 for _ in 0..n_chunk {
-                    let chunk = Chunk::from_bytes(&bytes[i..i + 16], bin_number)
+                    let chunk_bytes = read_slice(bytes, i, 16)?;
+                    let chunk = Chunk::from_bytes(chunk_bytes, bin_number)
                         .map_err(|e| ParsingError::ChunkError {
                             source: e
                         })?;
@@ -119,22 +120,22 @@ impl BaiIndex {
                 });
             }
 
-            let n_intv = read_u32(&bytes, i)?;
+            let n_intv = read_u32(bytes, i)?;
             i += 4;
 
-            if n_intv >= u32::MAX {
+            if n_intv == u32::MAX {
                 return Err(ParsingError::FormatError("Corrupt index".to_string()));
             }
 
             // Read intervals
             for _ in 0..n_intv {
-                let interval = read_u64(&bytes, i)?;
+                let interval = read_u64(bytes, i)?;
                 i += 8;
                 chr_idx.intervals.push(interval);
             }
             bai_index.references.push(chr_idx);
         }
-        bai_index.n_no_coor = read_u64(&bytes, i)?;
+        bai_index.n_no_coor = read_u64(bytes, i)?;
 
         Ok(bai_index)
     }

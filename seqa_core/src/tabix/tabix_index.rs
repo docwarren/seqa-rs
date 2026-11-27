@@ -167,7 +167,7 @@ impl TabixIndex {
                 let n_chunk = read_i32(&bytes, i)?;
                 i += 4;
 
-                if n_chunk >= i32::MAX || n_chunk < 0 {
+                if n_chunk == i32::MAX || n_chunk < 0 {
                     return Err(ParsingError::FormatError("Corrupt index".to_string()));
                 }
 
@@ -194,7 +194,7 @@ impl TabixIndex {
             let n_intv = read_i32(&bytes, i)?;
             i += 4;
 
-            if n_intv >= i32::MAX || n_intv < 0 {
+            if n_intv == i32::MAX || n_intv < 0 {
                 return Err(ParsingError::FormatError("Corrupt index".to_string()));
             }
             let mut intervals = Vec::with_capacity(n_intv as usize);
