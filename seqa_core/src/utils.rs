@@ -228,7 +228,7 @@ pub fn supported_formats() -> Vec<FileFormat> {
 /// # Errors
 ///
 /// Returns [`SearchError::IndexPathError`] when the extension is not supported.
-pub(crate) fn get_index_path(file_path: &str) -> Result<String, SearchError> {
+pub fn get_index_path(file_path: &str) -> Result<String, SearchError> {
     let spec = match_format(file_path).ok_or_else(|| {
         SearchError::IndexPathError("Unable to get index path from file extension".into())
     })?;
