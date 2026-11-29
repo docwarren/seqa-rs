@@ -13,8 +13,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Integrity checks on the bundled reference data. Run these after regenerating the CSVs
-//! with `scripts/install_all.sh` and before publishing.
+//! Integrity checks on the bundled reference data. Run these before publishing and after
+//! regenerating the gene CSVs with `scripts/install_all.sh` or the cytobands and contigs
+//! with seqa-mono's `scripts/update_resources.py`.
 
 use seqa_core::reference_data::{cytobands, gene_coordinates};
 
@@ -87,7 +88,7 @@ fn cytoband_datasets_pass_integrity_checks() {
 #[test]
 fn cytobands_cover_only_main_chromosomes() {
     for genome in ["hg38", "hg19"] {
-        let path = format!("{}/data/{genome}.cytobands.csv", env!("CARGO_MANIFEST_DIR"));
+        let path = format!("{}/data/{genome}.cytobands.tsv", env!("CARGO_MANIFEST_DIR"));
         let rows_in_file = std::fs::read_to_string(&path)
             .unwrap_or_else(|error| panic!("failed to read {path}: {error}"))
             .lines()
@@ -98,7 +99,24 @@ fn cytobands_cover_only_main_chromosomes() {
             .sum();
         assert_eq!(
             rows_in_file, bands_on_main_chromosomes,
-            "{genome}.cytobands.csv has rows outside chr1-chr22, chrX and chrY"
+            "{genome}.cytobands.tsv has rows outside chr1-chr22, chrX and chrY"
         );
+    }
+}
+
+#[test]
+fn contig_files_have_25_positive_lengths() {
+    for genome in ["hg38", "hg19"] {
+        let path = format!("{}/data/{genome}.contigs.txt", env!("CARGO_MANIFEST_DIR"));
+        let contents = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("failed to read {path}: {error}"));
+        let lines: Vec<&str> = contents.lines().collect();
+        assert_eq!(lines.len(), 25, "{genome}.contigs.txt has {} lines, expected 25", lines.len());
+        for (index, line) in lines.iter().enumerate() {
+            let length: u32 = line
+                .parse()
+                .unwrap_or_else(|_| panic!("{genome}.contigs.txt line {}: not an integer: {line:?}", index + 1));
+            assert!(length > 0, "{genome}.contigs.txt line {}: length is zero", index + 1);
+        }
     }
 }

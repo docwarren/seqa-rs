@@ -23,13 +23,7 @@ use std::time::{Duration, Instant};
 use seqa_obos::{Error, SearchOptions, Term, load, search};
 
 fn url() -> String {
-    match std::env::var("OBOS_TEST_S3_URL") {
-        Ok(u) if !u.is_empty() => u,
-        _ => panic!(
-            "OBOS_TEST_S3_URL is not set. Set it to the s3:// URL of an HPO .obo file \
-             (with AWS credentials available) to run the S3 tests."
-        ),
-    }
+    "s3://com.soma23.data/resources/hpo.obo".to_string()
 }
 
 fn block_on<F: std::future::Future>(f: F) -> F::Output {
@@ -56,13 +50,11 @@ fn run(q: &str) -> Vec<Term> {
 }
 
 #[test]
-#[ignore = "needs AWS credentials and OBOS_TEST_S3_URL"]
 fn load_and_search_microceph() {
     assert!(run("microceph").iter().any(|t| t.id == "HP:0000252"));
 }
 
 #[test]
-#[ignore = "needs AWS credentials and OBOS_TEST_S3_URL"]
 fn id_search_returns_full_entry() {
     let r = run("HP:0000252");
     let t = &r[0];
@@ -76,13 +68,11 @@ fn id_search_returns_full_entry() {
 }
 
 #[test]
-#[ignore = "needs AWS credentials and OBOS_TEST_S3_URL"]
 fn exact_synonym_search_by_default() {
     assert!(run("small cranium").iter().any(|t| t.id == "HP:0000252"));
 }
 
 #[test]
-#[ignore = "needs AWS credentials and OBOS_TEST_S3_URL"]
 fn missing_key_is_not_found() {
     let mut missing = url::Url::parse(&url()).unwrap();
     missing
@@ -97,7 +87,6 @@ fn missing_key_is_not_found() {
 }
 
 #[test]
-#[ignore = "needs AWS credentials and OBOS_TEST_S3_URL"]
 fn reloading_same_url_is_a_no_op() {
     ensure_loaded();
     let start = Instant::now();
