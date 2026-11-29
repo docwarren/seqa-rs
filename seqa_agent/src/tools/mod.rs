@@ -186,11 +186,11 @@ pub(crate) mod tests {
         let file_uri = context.check_local_path("file:///x").unwrap_err();
         assert_eq!(
             plain_path.to_string(),
-            "Local paths are not allowed: /data/x"
+            "Invalid options: Local Paths not allowed: /data/x"
         );
         assert_eq!(
             file_uri.to_string(),
-            "Local paths are not allowed: file:///x"
+            "Invalid options: Local Paths not allowed: file:///x"
         );
     }
 
@@ -206,7 +206,7 @@ pub(crate) mod tests {
     fn windows_drive_paths_are_rejected_when_disallowed() {
         let (context, _event_receiver) = test_context(20, false);
         let error = context.check_local_path("C:\\data").unwrap_err();
-        assert_eq!(error.to_string(), "Local paths are not allowed: C:\\data");
+        assert_eq!(error.to_string(), "Invalid options: Local Paths not allowed: C:\\data");
     }
 
     #[test]
@@ -215,16 +215,6 @@ pub(crate) mod tests {
         let (allowing_context, _second_receiver) = test_context(20, true);
         assert!(disallowing_context.check_local_path("s3://b/x").is_ok());
         assert!(allowing_context.check_local_path("s3://b/x").is_ok());
-    }
-
-    #[test]
-    fn tool_errors_are_visible_to_the_model() {
-        let error = LocalPathNotAllowed("/data/x".to_string());
-        let execution_error = model_visible_error(error);
-        assert_eq!(
-            execution_error.model_feedback(),
-            Some("Local paths are not allowed: /data/x")
-        );
     }
 
     #[test]

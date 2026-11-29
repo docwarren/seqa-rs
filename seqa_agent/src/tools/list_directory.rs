@@ -198,7 +198,7 @@ mod tests {
             .await
             .unwrap_err();
         assert!(
-            error.to_string().starts_with("Local paths are not allowed"),
+            error.to_string().starts_with("Invalid options: Local Paths not allowed"),
             "{error}"
         );
         assert!(event_receiver.try_recv().is_err());

@@ -98,7 +98,8 @@ fn build_options(arguments: &SearchFileArguments) -> Result<SearchOptions, Searc
 
 fn check_coordinates(coordinates: &[String]) -> Result<(), SearchError> {
     for coordinate in coordinates {
-        Coordinate::new(coordinate, CoordinateSystem::OneBasedClosed)?;
+        Coordinate::new(coordinate, CoordinateSystem::OneBasedClosed)
+            .map_err(|source| SearchError::InvalidCoordinateFormat(source.to_string()))?;
     }
     Ok(())
 }
@@ -218,6 +219,15 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn bad_coordinate_error_gives_the_reason() {
+        let (context, _event_receiver) = test_context(20, true);
+        let tool = SearchFile { context };
+        let arguments = search_arguments(VCF_PATH, &["chrZ:1-100"]);
+        let error = call_tool(&tool, arguments).await.unwrap_err();
+        assert!(error.to_string().contains("Invalid chromosome: chrZ"), "{error}");
+    }
+
+    #[tokio::test]
     async fn unsupported_extension_gives_an_unsupported_format_error() {
         let (context, _event_receiver) = test_context(20, true);
         let tool = SearchFile { context };
@@ -236,7 +246,7 @@ mod tests {
         let arguments = search_arguments(VCF_PATH, &["chr1:30000-50000"]);
         let error = call_tool(&tool, arguments).await.unwrap_err();
         assert!(
-            error.to_string().starts_with("Local paths are not allowed"),
+            error.to_string().starts_with("Invalid options: Local Paths not allowed"),
             "{error}"
         );
         assert!(event_receiver.try_recv().is_err());
