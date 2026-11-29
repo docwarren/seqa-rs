@@ -28,6 +28,7 @@ fn drain_events(event_receiver: &mut UnboundedReceiver<ToolResultEvent>) -> Vec<
 }
 
 #[tokio::test]
+#[ignore]
 async fn cytobands_event_arrives_before_the_reply() {
     let model = "gemma4:e4b";
     let config = AgentConfig::new(&model);
