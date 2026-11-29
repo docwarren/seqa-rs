@@ -13,15 +13,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-/// Chromosome lengths for the hg19 / GRCh37 reference genome.
-/// Index order: chr1–chr22, chrX, chrY, chrM (indices 0–24).
-const HG19: [u32; 25] = [249250621, 243199373, 198022430, 191154276, 180915260, 171115067, 159138663, 146364022, 141213431, 135534747, 135006516, 133851895, 115169878, 107349540, 102531392, 90354753, 81195210, 78077248, 59128983, 63025520, 48129895, 51304566, 155270560, 59373566, 16571];
-/// Chromosome lengths for the hg38 / GRCh38 reference genome.
-const HG38: [u32; 25] = [248956422, 242193529, 198295559, 190214555, 181538259, 170805979, 159345973, 145138636, 138394717, 133797422, 135086622, 133275309, 114364328, 107043718, 101991189, 90338345, 83257441, 80373285, 58617616, 64444167, 46709983, 50818468, 156040895, 57227415, 16569];
-/// Chromosome lengths for GRCh37 (same as hg19 for chromosomes 1–22, X, Y; chrM differs).
-const GRCH37: [u32; 25] = [249250621, 243199373, 198022430, 191154276, 180915260, 171115067, 159138663, 146364022, 141213431, 135534747, 135006516, 133851895, 115169878, 107349540, 102531392, 90354753, 81195210, 78077248, 59128983, 63025520, 48129895, 51304566, 155270560, 59373566, 16569];
-/// Chromosome lengths for GRCh38 (same as hg38).
-const GRCH38: [u32; 25] = [248956422, 242193529, 198295559, 190214555, 181538259, 170805979, 159345973, 145138636, 138394717, 133797422, 135086622, 133275309, 114364328, 107043718, 101991189, 90338345, 83257441, 80373285, 58617616, 64444167, 46709983, 50818468, 156040895, 57227415, 16569];
+use std::sync::OnceLock;
+
+use crate::reference_data::parse_position;
+
+const HG19_CONTIGS: &str = include_str!("../data/hg19.contigs.txt");
+const HG38_CONTIGS: &str = include_str!("../data/hg38.contigs.txt");
+
+const CHROMOSOME_COUNT: usize = 25;
+
+static LONGEST_POSSIBLE_GENOME: OnceLock<[u32; CHROMOSOME_COUNT]> = OnceLock::new();
 
 /// Converts a chromosome name to its 0-based index.
 ///
@@ -115,15 +116,48 @@ pub fn chromosome_aliases(name: &str) -> Vec<String> {
 }
 
 /// Returns an array of the maximum chromosome length for each index position across
-/// all supported reference builds (hg19, hg38, GRCh37, GRCh38).
+/// the bundled hg19 and hg38 reference builds.
 ///
 /// Used as a conservative upper bound when no specific genome build is given.
-pub fn get_longest_possible_genome() -> [u32; 25] {
-    let mut genome: [u32; 25] = [0; 25];
-    for i in 0..25 {
-        genome[i] = HG38[i].max(GRCH38[i]).max(HG19[i]).max(GRCH37[i]);
+///
+/// # Panics
+///
+/// Panics on first call if a bundled contig file does not hold exactly 25 positive lengths.
+pub fn get_longest_possible_genome() -> [u32; CHROMOSOME_COUNT] {
+    *LONGEST_POSSIBLE_GENOME.get_or_init(compute_longest_possible_genome)
+}
+
+fn compute_longest_possible_genome() -> [u32; CHROMOSOME_COUNT] {
+    let hg19 = parse_contigs("hg19.contigs.txt", HG19_CONTIGS);
+    let hg38 = parse_contigs("hg38.contigs.txt", HG38_CONTIGS);
+    let mut longest = hg19;
+    for (longest_length, hg38_length) in longest.iter_mut().zip(hg38) {
+        *longest_length = (*longest_length).max(hg38_length);
     }
-    genome
+    longest
+}
+
+/// Parses one chromosome length per line in `chr_index` order, panicking on malformed data.
+fn parse_contigs(file_name: &str, contents: &str) -> [u32; CHROMOSOME_COUNT] {
+    let lengths: Vec<u32> = contents
+        .lines()
+        .enumerate()
+        .map(|(index, line)| parse_contig_length(file_name, index, line))
+        .collect();
+    if lengths.len() != CHROMOSOME_COUNT {
+        panic!("{file_name}: expected {CHROMOSOME_COUNT} lines, found {}", lengths.len());
+    }
+    let mut chromosome_lengths = [0; CHROMOSOME_COUNT];
+    chromosome_lengths.copy_from_slice(&lengths);
+    chromosome_lengths
+}
+
+fn parse_contig_length(file_name: &str, index: usize, line: &str) -> u32 {
+    let length = parse_position(file_name, index, line);
+    if length == 0 {
+        panic!("{file_name} line {}: length must be positive", index + 1);
+    }
+    length
 }
 
 #[test]
@@ -157,4 +191,18 @@ fn test_chromosome_aliases() {
     assert_eq!(chromosome_aliases("M"), vec!["M", "chrM", "MT", "chrMT"]);
     assert_eq!(chromosome_aliases("MT"), vec!["MT", "chrMT", "M", "chrM"]);
     assert_eq!(chromosome_aliases("chrMT"), vec!["chrMT", "MT", "M", "chrM"]);
+}
+
+#[test]
+#[should_panic(expected = "test.contigs.txt: expected 25 lines, found 24")]
+fn test_parse_contigs_panics_on_missing_line() {
+    let contents = "1000\n".repeat(24);
+    parse_contigs("test.contigs.txt", &contents);
+}
+
+#[test]
+#[should_panic(expected = "test.contigs.txt line 3: length must be positive")]
+fn test_parse_contigs_panics_on_zero_length() {
+    let contents = "1000\n1000\n0\n";
+    parse_contigs("test.contigs.txt", contents);
 }

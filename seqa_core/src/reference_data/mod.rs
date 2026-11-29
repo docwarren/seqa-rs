@@ -13,7 +13,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Gene coordinates and cytobands for hg19 and hg38, bundled into the binary as CSV.
+//! Gene coordinates and cytobands for hg19 and hg38, bundled into the binary: genes as CSV,
+//! cytobands as TSV.
 //!
 //! Each dataset is parsed the first time it is requested and kept for the life of the process.
 
@@ -21,7 +22,7 @@ use std::sync::OnceLock;
 
 use crate::models::{cytoband::Cytoband, gene_coordinate::GeneCoordinate};
 
-/// One bundled CSV file and its rows, parsed on first use.
+/// One bundled data file and its rows, parsed on first use.
 struct Dataset<T: 'static> {
     file_name: &'static str,
     contents: &'static str,
@@ -49,13 +50,13 @@ static HG19_GENCODE_GENES: Dataset<GeneCoordinate> = Dataset {
     rows: OnceLock::new(),
 };
 static HG38_CYTOBANDS: Dataset<Cytoband> = Dataset {
-    file_name: "hg38.cytobands.csv",
-    contents: include_str!("../../data/hg38.cytobands.csv"),
+    file_name: "hg38.cytobands.tsv",
+    contents: include_str!("../../data/hg38.cytobands.tsv"),
     rows: OnceLock::new(),
 };
 static HG19_CYTOBANDS: Dataset<Cytoband> = Dataset {
-    file_name: "hg19.cytobands.csv",
-    contents: include_str!("../../data/hg19.cytobands.csv"),
+    file_name: "hg19.cytobands.tsv",
+    contents: include_str!("../../data/hg19.cytobands.tsv"),
     rows: OnceLock::new(),
 };
 
@@ -118,12 +119,12 @@ fn parse_genes(file_name: &str, contents: &str) -> Vec<GeneCoordinate> {
         .collect()
 }
 
-/// Parses `chromosome,begin,end,name,stain` rows, panicking on a malformed row.
+/// Parses tab-separated `chromosome begin end name stain` rows, panicking on a malformed row.
 fn parse_cytobands(file_name: &str, contents: &str) -> Vec<Cytoband> {
     contents
         .lines()
         .enumerate()
-        .map(|(index, line)| match line.split(',').collect::<Vec<_>>().as_slice() {
+        .map(|(index, line)| match line.split('\t').collect::<Vec<_>>().as_slice() {
             [chromosome, c_begin, c_end, name, stain] => Cytoband {
                 chromosome: chromosome.to_string(),
                 begin: parse_position(file_name, index, c_begin),
@@ -136,7 +137,7 @@ fn parse_cytobands(file_name: &str, contents: &str) -> Vec<Cytoband> {
         .collect()
 }
 
-fn parse_position(file_name: &str, index: usize, value: &str) -> u32 {
+pub(crate) fn parse_position(file_name: &str, index: usize, value: &str) -> u32 {
     value
         .parse()
         .unwrap_or_else(|_| panic!("{file_name} line {}: invalid position {value:?}", index + 1))

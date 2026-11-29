@@ -24,6 +24,7 @@ use crate::indexes::chunk::Chunk;
 use crate::indexes::virtual_offset::VirtualOffset;
 use crate::stores::StoreService;
 use crate::traits::sam_index::SamIndex;
+use crate::byte_util::{ read_i32, read_slice, read_u32, read_u64 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TabixIndex {
@@ -166,6 +167,10 @@ impl TabixIndex {
                 let n_chunk = read_i32(&bytes, i)?;
                 i += 4;
 
+                if n_chunk == i32::MAX || n_chunk < 0 {
+                    return Err(ParsingError::FormatError("Corrupt index".to_string()));
+                }
+
                 let mut chunks = Vec::with_capacity(n_chunk as usize);
 
                 for _ in 0..n_chunk {
@@ -189,6 +194,9 @@ impl TabixIndex {
             let n_intv = read_i32(&bytes, i)?;
             i += 4;
 
+            if n_intv == i32::MAX || n_intv < 0 {
+                return Err(ParsingError::FormatError("Corrupt index".to_string()));
+            }
             let mut intervals = Vec::with_capacity(n_intv as usize);
 
             for _ in 0..n_intv {
@@ -214,25 +222,6 @@ impl TabixIndex {
 
 impl SamIndex for TabixIndex {}
 
-fn read_slice(bytes: &[u8], begin: usize, length: usize) -> Result<&[u8], ParsingError> {
-    let end = begin.checked_add(length).ok_or(ParsingError::InsufficientBytes)?;
-    bytes.get(begin..end).ok_or(ParsingError::InsufficientBytes)
-}
-
-fn read_i32(bytes: &[u8], offset: usize) -> Result<i32, ParsingError> {
-    let slice = read_slice(bytes, offset, 4)?;
-    Ok(i32::from_le_bytes(slice.try_into()?))
-}
-
-fn read_u32(bytes: &[u8], offset: usize) -> Result<u32, ParsingError> {
-    let slice = read_slice(bytes, offset, 4)?;
-    Ok(u32::from_le_bytes(slice.try_into()?))
-}
-
-fn read_u64(bytes: &[u8], offset: usize) -> Result<u64, ParsingError> {
-    let slice = read_slice(bytes, offset, 8)?;
-    Ok(u64::from_le_bytes(slice.try_into()?))
-}
 
 #[cfg(test)]
 mod tests {

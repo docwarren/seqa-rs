@@ -138,8 +138,10 @@ async fn main() -> Result<()> {
 
             let store_service = StoreService::new();
 
-            let mut options =
-                SearchOptions::new(&file, &coordinates).expect("Invalid coordinates");
+            let mut options = match SearchOptions::new(&file, &coordinates) {
+                Ok(options) => options,
+                Err(error) => bail!("Invalid coordinates: {}", error),
+            };
 
             // Set genome before coordinates so set_coordinates can use it
             if let Some(ref genome) = reference {

@@ -28,9 +28,9 @@ fn drain_events(event_receiver: &mut UnboundedReceiver<ToolResultEvent>) -> Vec<
 }
 
 #[tokio::test]
-#[ignore = "needs a live Ollama and SEQA_AGENT_TEST_MODEL"]
+#[ignore]
 async fn cytobands_event_arrives_before_the_reply() {
-    let model = std::env::var("SEQA_AGENT_TEST_MODEL").expect("set SEQA_AGENT_TEST_MODEL");
+    let model = "gemma4:e4b";
     let config = AgentConfig::new(&model);
     let (mut session, mut event_receiver) = AgentSession::new(config).unwrap();
 

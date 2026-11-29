@@ -11,10 +11,10 @@ pub enum SearchError {
     #[error("Unsupported file format: {0}")]
     UnsupportedFileFormat(String),
 
-    #[error("Invalid options format: {0}")]
+    #[error("Invalid options: {0}")]
     InvalidOptions(String),
 
-    #[error("Invalid Coordinate string format")]
+    #[error("Invalid Coordinate string format: {0}")]
     InvalidCoordinateFormat(String),
 
     #[error("Error determining index path: {0}")]
