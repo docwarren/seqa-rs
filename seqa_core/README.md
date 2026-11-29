@@ -39,7 +39,7 @@ for i in 0..result.coordinates.len() {
 | Single position | `chr1:1000000` | That one base |
 | Chromosome | `chr1` | The whole chromosome |
 
-Commas are stripped (`chr1:1,000,000-2,000,000`). Chromosome names with or without the `chr` prefix are accepted. Whole-chromosome queries use the longest length of that chromosome across hg19/hg38/GRCh37/GRCh38.
+Commas are stripped (`chr1:1,000,000-2,000,000`). Chromosome names with or without the `chr` prefix are accepted. Whole-chromosome queries use the longest length of that chromosome across hg19 and hg38.
 
 ### Query size limits
 
@@ -108,7 +108,7 @@ export GOOGLE_SERVICE_ACCOUNT=/path/to/credentials.json
 
 ## Reference data
 
-`seqa_core::reference_data` provides gene coordinates (RefSeq and GENCODE) and cytobands for hg19 and hg38. The data is bundled into the binary as CSV, so it needs no files or database at runtime, and there is no feature flag to enable.
+`seqa_core::reference_data` provides gene coordinates (RefSeq and GENCODE) and cytobands for hg19 and hg38. The data is bundled into the binary (genes as CSV, cytobands as TSV), so it needs no files or database at runtime, and there is no feature flag to enable.
 
 ```rust
 use seqa_core::reference_data::{cytobands, gene_coordinates};
