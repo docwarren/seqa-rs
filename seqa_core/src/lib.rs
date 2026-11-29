@@ -91,6 +91,7 @@ pub mod stores;
 pub(crate) mod tabix;
 pub(crate) mod traits;
 pub mod utils;
+pub(crate) mod byte_util;
 
 // Index and header types returned in `SearchResult` and accepted by `SearchOptions`, so
 // callers can cache them between searches.

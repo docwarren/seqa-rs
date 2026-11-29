@@ -304,9 +304,9 @@ async fn disallowed_local_paths_are_rejected_through_the_session() {
     let requests = fake_ollama.requests();
     let contents = tool_message_contents(&requests[1]);
     assert_eq!(contents.len(), 2);
-    assert!(contents[0].contains("Local paths are not allowed"), "{}", contents[0]);
+    assert!(contents[0].contains("Invalid options: Local Paths not allowed"), "{}", contents[0]);
     assert!(contents[0].contains(VCF_PATH), "{}", contents[0]);
-    assert!(contents[1].contains("Local paths are not allowed"), "{}", contents[1]);
+    assert!(contents[1].contains("Invalid options: Local Paths not allowed"), "{}", contents[1]);
 }
 
 #[tokio::test]

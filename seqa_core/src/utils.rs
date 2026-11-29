@@ -257,9 +257,9 @@ pub(crate) fn get_output_format(file_path: &str) -> Result<OutputFormat, SearchE
 
 #[test]
 fn test_parse_coordinates() {
-    let (chr, start, end) = parse_coordinates("chr1:1000-2000").unwrap();
+    let (chr, begin, end) = parse_coordinates("chr1:1000-2000").unwrap();
     assert_eq!(chr, "chr1");
-    assert_eq!(start, 1000);
+    assert_eq!(begin, 1000);
     assert_eq!(end, 2000);
 }
 
@@ -269,6 +269,16 @@ fn test_parse_coordinates_single_position() {
     assert_eq!(chr, "chr1");
     assert_eq!(begin, 1000);
     assert_eq!(end, 1000);
+}
+
+#[test]
+fn test_parse_coordinates_whole_chromosome_uses_longest_length() {
+    for (region, expected_end) in [("chr1", 249250621), ("X", 156040895), ("chrM", 16571)] {
+        let (chromosome, begin, end) = parse_coordinates(region).unwrap();
+        assert_eq!(chromosome, region);
+        assert_eq!(begin, 1);
+        assert_eq!(end, expected_end, "whole-chromosome end for {region}");
+    }
 }
 
 #[test]

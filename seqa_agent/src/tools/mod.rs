@@ -21,6 +21,8 @@ mod search_file;
 mod search_ontology;
 mod supported_formats;
 
+use serde_json::Value;
+use seqa_core::api::search_error::SearchError;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -30,8 +32,6 @@ use rig_agent::tool::ToolExecutionError;
 use seqa_api::local_uri::is_local_uri;
 use seqa_core::stores::StoreService;
 use serde::Serialize;
-use serde_json::Value;
-use thiserror::Error;
 use tokio::sync::mpsc::UnboundedSender;
 use url::Url;
 
@@ -43,10 +43,6 @@ use list_directory::ListDirectory;
 use search_file::SearchFile;
 use search_ontology::SearchOntology;
 use supported_formats::SupportedFormats;
-
-#[derive(Debug, Error)]
-#[error("Local paths are not allowed: {0}")]
-pub(crate) struct LocalPathNotAllowed(String);
 
 pub(crate) struct ToolContext {
     pub(crate) store_service: StoreService,
@@ -76,10 +72,10 @@ impl ToolContext {
         format!("r{}", previous + 1)
     }
 
-    pub(crate) fn check_local_path(&self, uri: &str) -> Result<(), LocalPathNotAllowed> {
+    pub(crate) fn check_local_path(&self, uri: &str) -> Result<(), SearchError> {
         let is_local = is_local_uri(uri) || is_windows_drive_path(uri);
         if !self.allow_local_paths && is_local {
-            return Err(LocalPathNotAllowed(uri.to_string()));
+            return Err(SearchError::InvalidOptions(format!("Local Paths not allowed: {}", uri)));
         }
         Ok(())
     }
@@ -190,11 +186,11 @@ pub(crate) mod tests {
         let file_uri = context.check_local_path("file:///x").unwrap_err();
         assert_eq!(
             plain_path.to_string(),
-            "Local paths are not allowed: /data/x"
+            "Invalid options: Local Paths not allowed: /data/x"
         );
         assert_eq!(
             file_uri.to_string(),
-            "Local paths are not allowed: file:///x"
+            "Invalid options: Local Paths not allowed: file:///x"
         );
     }
 
@@ -210,7 +206,7 @@ pub(crate) mod tests {
     fn windows_drive_paths_are_rejected_when_disallowed() {
         let (context, _event_receiver) = test_context(20, false);
         let error = context.check_local_path("C:\\data").unwrap_err();
-        assert_eq!(error.to_string(), "Local paths are not allowed: C:\\data");
+        assert_eq!(error.to_string(), "Invalid options: Local Paths not allowed: C:\\data");
     }
 
     #[test]
@@ -219,16 +215,6 @@ pub(crate) mod tests {
         let (allowing_context, _second_receiver) = test_context(20, true);
         assert!(disallowing_context.check_local_path("s3://b/x").is_ok());
         assert!(allowing_context.check_local_path("s3://b/x").is_ok());
-    }
-
-    #[test]
-    fn tool_errors_are_visible_to_the_model() {
-        let error = LocalPathNotAllowed("/data/x".to_string());
-        let execution_error = model_visible_error(error);
-        assert_eq!(
-            execution_error.model_feedback(),
-            Some("Local paths are not allowed: /data/x")
-        );
     }
 
     #[test]
