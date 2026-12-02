@@ -1,6 +1,6 @@
 # seqa_obos
 
-Load an OBO ontology from S3, Azure, GCS, HTTP(S) or local disk, keep it in memory, and search its terms. `seqa_obos` is a Rust library for web servers, Tauri apps and Lambdas, plus an `obos` command-line tool built on the same API. It works with any OBO ontology (HPO, MONDO, GO, ...).
+Load OBO ontologies from S3, Azure, GCS, HTTP(S) or local disk, keep them in memory, and search their terms. `seqa_obos` is a Rust library for web servers, Tauri apps and Lambdas, plus an `obos` command-line tool built on the same API. It works with any OBO ontology (HPO, MONDO, GO, ...).
 
 ## Library
 
@@ -8,11 +8,14 @@ Load an OBO ontology from S3, Azure, GCS, HTTP(S) or local disk, keep it in memo
 #[tokio::main]
 async fn main() -> Result<(), seqa_obos::Error> {
     seqa_obos::load("s3://my-bucket/hp.obo").await?;
+    seqa_obos::load("s3://my-bucket/mondo.obo").await?;
 
     let results = seqa_obos::search("microceph", &seqa_obos::SearchOptions::default())?;
     for term in &results {
-        println!("{} {}", term.id, term.name);
+        println!("{} {} ({})", term.id, term.name, term.source);
     }
+
+    seqa_obos::unload("s3://my-bucket/mondo.obo").await?;
 
     // Results are full term entries and implement serde::Serialize.
     println!("{}", serde_json::to_string(&results).unwrap());
@@ -20,8 +23,9 @@ async fn main() -> Result<(), seqa_obos::Error> {
 }
 ```
 
-- `load(location)` is async and must be awaited inside a Tokio runtime (as `#[tokio::main]` provides). It fetches, parses and indexes the file, and keeps it as the process's single active ontology. Loading the same location again does nothing; loading a different location replaces it. If a load fails, the previous ontology stays active. If loads of two different locations run at the same time, the one that finishes last wins.
-- `search(query, &options)` is synchronous and runs on the in-memory index. It returns `Vec<Term>`, where each `Term` is the full `[Term]` entry (ID, name, alt IDs, definition, synonyms, xrefs, `is_a` and every other clause, with qualifiers and trailing comments).
+- `load(location)` is async and must be awaited inside a Tokio runtime (as `#[tokio::main]` provides). It fetches, parses and indexes the file, and adds it to the ontologies already loaded. Loading a location that is already loaded does nothing. If a load fails, the loaded ontologies are unchanged. Loads run one at a time. The loaded files may total at most 500 MB (see below).
+- `unload(location)` removes a loaded ontology and frees its memory and its share of the 500 MB. Unloading a location that isn't loaded does nothing.
+- `search(query, &options)` is synchronous and runs on the in-memory indexes of every loaded ontology, returning one ranked list. It returns `Vec<Term>`, where each `Term` is the full `[Term]` entry (ID, name, alt IDs, definition, synonyms, xrefs, `is_a` and every other clause, with qualifiers and trailing comments), plus `source`, the normalised location of the ontology it came from. A term with the same ID in two ontologies is listed once for each.
 - `SearchOptions::default()` matches synonyms and returns at most 100 results. A `limit` of 0 is an error.
 - `is_query_too_short(query)` tells you whether a query will be ignored (see below). `search` returns an empty list for such queries, so it is safe to call on every keystroke.
 - `Error`, `Term` and the clause structs are `#[non_exhaustive]`, so new variants and fields can be added without a breaking change. Match on `Error` with a `_` arm.
@@ -65,7 +69,7 @@ With `--json` the results are printed as a JSON array of term objects (`[]` when
 
 ```console
 $ obos search --limit 1 --json ./tests/fixtures/mini.obo hp:0001366
-[{"id":"HP:0000252","name":"Microcephaly","def":{"text":"Head circumference below 2 standard deviations below the mean for age and gender.","xrefs":[{"id":"HPO:probinson"},{"id":"PMID:19125436"}]},"alt_ids":[{"id":"HP:0001366"}],"synonyms":[{"text":"Small head","scope":"EXACT","type":"layperson","xrefs":[{"id":"ORCID:0000-0001-5208-3432"}]},{"text":"Microcephalus","scope":"EXACT","xrefs":[]},{"text":"Severe microcephaly","scope":"NARROW","xrefs":[]},{"text":"Reduced braincase","scope":"BROAD","xrefs":[]},{"text":"Braincase anomaly","scope":"RELATED","xrefs":[]}],"xrefs":[{"id":"UMLS:C0025958","qualifiers":[{"key":"source","value":"MONDO"}],"comment":"from MONDO"},{"id":"SNOMEDCT_US:1829003"}],"is_a":[{"id":"HP:0040195","comment":"Decreased head circumference"}]}]
+[{"id":"HP:0000252","name":"Microcephaly","source":"file:///home/me/seqa_obos/tests/fixtures/mini.obo","def":{"text":"Head circumference below 2 standard deviations below the mean for age and gender.","xrefs":[{"id":"HPO:probinson"},{"id":"PMID:19125436"}]},"alt_ids":[{"id":"HP:0001366"}],"synonyms":[{"text":"Small head","scope":"EXACT","type":"layperson","xrefs":[{"id":"ORCID:0000-0001-5208-3432"}]},{"text":"Microcephalus","scope":"EXACT","xrefs":[]},{"text":"Severe microcephaly","scope":"NARROW","xrefs":[]},{"text":"Reduced braincase","scope":"BROAD","xrefs":[]},{"text":"Braincase anomaly","scope":"RELATED","xrefs":[]}],"xrefs":[{"id":"UMLS:C0025958","qualifiers":[{"key":"source","value":"MONDO"}],"comment":"from MONDO"},{"id":"SNOMEDCT_US:1829003"}],"is_a":[{"id":"HP:0040195","comment":"Decreased head circumference"}]}]
 ```
 
 EXACT synonyms are matched by default. Here HP:0000252 is found through its EXACT synonym "Small head":
@@ -135,7 +139,7 @@ Each term is listed once, at its best match:
 8. Synonym prefix (EXACT scope only)
 9. Any other word match on the name or an EXACT synonym
 
-Ties are sorted by name (ignoring case), then ID. Results are capped by the limit (default 100).
+Ties are sorted by name (ignoring case), then ID, then source. When several ontologies are loaded their results are ranked together, and the limit (default 100) caps the merged list.
 
 ## Locations and credentials
 
@@ -177,4 +181,4 @@ Set `GOOGLE_SERVICE_ACCOUNT` to the path of a service-account JSON key file (or 
 
 ## Size limit and memory
 
-Files larger than 4 GB (4,294,967,296 bytes) are rejected before they are downloaded. While a file is loading, its bytes and its parsed form are both in memory, so peak memory is several times the file size; after indexing only the term index is kept. Real ontologies are far below the limit (HPO is about 11 MB).
+Files larger than 500 MB (524,288,000 bytes) are rejected with `Error::TooLarge` before they are downloaded. The loaded files may also total at most 500 MB: a load that would take the total over the limit is rejected with `Error::OverBudget` before it is downloaded, and the loaded ontologies are unchanged. `unload` frees room. The limit counts file sizes as reported by the store, not memory. While a file is loading, its bytes and its parsed form are both in memory, so peak memory is several times the file size; after indexing only the term index is kept. Real ontologies are far below the limit (HPO is about 11 MB and MONDO about 56 MB).

@@ -20,7 +20,7 @@ use serde::Serialize;
 
 /// A full `[Term]` entry, as returned by [`search`](crate::search).
 ///
-/// Serializes to a JSON object with `id` and `name` strings; every other field is
+/// Serializes to a JSON object with `id`, `name` and `source` strings; every other field is
 /// present only when the term has that clause. Repeated clauses keep file order.
 /// `is_anonymous` and `builtin` are booleans. Every other field holds clause lines
 /// ([`Annotated`]), which carry a `qualifiers` array and a `comment` string when the
@@ -29,7 +29,7 @@ use serde::Serialize;
 /// those two lines are dropped. For example:
 ///
 /// ```json
-/// {"id":"HP:0000252","name":"Microcephaly",
+/// {"id":"HP:0000252","name":"Microcephaly","source":"file:///data/hp.obo",
 ///  "synonyms":[{"text":"Small head","scope":"EXACT","type":"layperson","xrefs":[]}],
 ///  "is_a":[{"id":"HP:0040195","comment":"Decreased head circumference"}]}
 /// ```
@@ -43,6 +43,9 @@ pub struct Term {
     pub id: String,
     /// The term's first `name`.
     pub name: String,
+    /// The normalised location of the ontology the term came from (for example
+    /// `file:///data/hp.obo` when `./hp.obo` was loaded from `/data`).
+    pub source: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     /// `is_anonymous`.
     pub is_anonymous: Option<bool>,
@@ -255,6 +258,13 @@ fn value(v: &impl ToString) -> Value {
 }
 
 impl Term {
+    /// A copy of the term with `source` set to the location it was loaded from.
+    pub(crate) fn with_source(&self, source: &str) -> Term {
+        let mut term = self.clone();
+        term.source = source.to_string();
+        term
+    }
+
     /// Converts a term frame. Returns `None` when the frame has no `name` clause.
     /// If there are several `name` clauses, the first is used.
     pub(crate) fn from_frame(frame: &TermFrame) -> Option<Term> {
@@ -265,6 +275,7 @@ impl Term {
         let mut t = Term {
             id: frame.id().as_inner().to_string(),
             name,
+            source: String::new(),
             is_anonymous: None,
             builtin: None,
             namespace: None,
@@ -402,12 +413,24 @@ mod tests {
         Term::from_frame(&frame(src)).expect("named term")
     }
 
+    const SOURCE: &str = "file:///ontologies/hp.obo";
+
     fn json(src: &str) -> String {
-        serde_json::to_string(&term(src)).unwrap()
+        let result = term(src).with_source(SOURCE);
+        serde_json::to_string(&result).unwrap()
     }
 
     fn ids(v: &[Annotated<IdRef>]) -> Vec<&str> {
         v.iter().map(|a| a.value.id.as_str()).collect()
+    }
+
+    #[test]
+    fn with_source_copies_the_term_and_sets_its_source() {
+        let original = term("[Term]\nid: HP:0000001\nname: All\n");
+        let result = original.with_source(SOURCE);
+        assert_eq!(result.source, SOURCE);
+        assert_eq!(result.id, original.id);
+        assert_eq!(result.name, original.name);
     }
 
     #[test]
@@ -419,7 +442,7 @@ mod tests {
     fn minimal_term_json() {
         assert_eq!(
             json("[Term]\nid: HP:0000001\nname: All\n"),
-            r#"{"id":"HP:0000001","name":"All"}"#
+            r#"{"id":"HP:0000001","name":"All","source":"file:///ontologies/hp.obo"}"#
         );
     }
 
@@ -430,7 +453,7 @@ mod tests {
                    is_a: HP:0040195 ! Decreased head circumference\n";
         assert_eq!(
             json(src),
-            r#"{"id":"HP:0000252","name":"Microcephaly","synonyms":[{"text":"Small head","scope":"EXACT","type":"layperson","xrefs":[]}],"is_a":[{"id":"HP:0040195","comment":"Decreased head circumference"}]}"#
+            r#"{"id":"HP:0000252","name":"Microcephaly","source":"file:///ontologies/hp.obo","synonyms":[{"text":"Small head","scope":"EXACT","type":"layperson","xrefs":[]}],"is_a":[{"id":"HP:0040195","comment":"Decreased head circumference"}]}"#
         );
     }
 
