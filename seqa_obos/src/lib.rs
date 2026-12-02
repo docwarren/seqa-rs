@@ -13,13 +13,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Load an OBO ontology from S3, Azure, GCS, HTTP(S) or local disk, keep it in memory,
-//! and search its terms.
+//! Load OBO ontologies from S3, Azure, GCS, HTTP(S) or local disk, keep them in memory,
+//! and search their terms.
 //!
-//! - [`load`] (async) fetches, parses and indexes an ontology and makes it the process's
-//!   single active ontology. It must be awaited inside a Tokio runtime.
-//! - [`search`] (sync) matches a query against the active ontology's term IDs, alt IDs,
-//!   names and EXACT synonyms, and returns ranked, serializable [`Term`] entries.
+//! - [`load`] (async) fetches, parses and indexes an ontology and adds it to the
+//!   ontologies the process has loaded. It must be awaited inside a Tokio runtime.
+//! - [`unload`] (async) removes a loaded ontology and frees its memory.
+//! - [`search`] (sync) matches a query against every loaded ontology's term IDs, alt IDs,
+//!   names and EXACT synonyms, and returns one ranked list of serializable [`Term`]
+//!   entries, each naming the ontology it came from.
 //! - [`is_query_too_short`] reports whether a query has fewer than [`MIN_QUERY_CHARS`]
 //!   letters or digits, in which case [`search`] returns an empty list.
 //!
@@ -41,7 +43,7 @@ pub use term::{
 #[cfg(test)]
 mod test_support;
 
-/// Loads the OBO ontology at `location` and makes it the process's active ontology.
+/// Loads the OBO ontology at `location` and adds it to the process's loaded ontologies.
 ///
 /// # Locations
 ///
@@ -83,18 +85,21 @@ mod test_support;
 ///
 /// # Size limit
 ///
-/// Objects larger than 4 GB (4,294,967,296 bytes) are rejected with
-/// [`Error::TooLarge`] after a metadata request, without downloading the body.
+/// Objects larger than 500 MB (524,288,000 bytes) are rejected with [`Error::TooLarge`]
+/// after a metadata request, without downloading the body. The loaded objects may also
+/// total at most 500 MB: an object that would take the total over the limit is rejected
+/// with [`Error::OverBudget`], also without downloading the body. [`unload`] frees room.
+/// The limit counts object sizes as reported by the store, not memory.
 ///
 /// # Caching
 ///
-/// Only one ontology is held per process. It stays in memory until the process exits
-/// or a different location is loaded, which replaces it and frees the old one.
-/// Loading the active location again returns `Ok` without fetching; locations are
-/// compared after normalisation, so `./hp.obo` and `file:///<cwd>/hp.obo` are the same.
-/// If a load fails, the previously active ontology stays active.
+/// Loaded ontologies stay in memory until the process exits or they are [`unload`]ed.
+/// Loading a location that is already loaded returns `Ok` without fetching; locations
+/// are compared after normalisation, so `./hp.obo` and `file:///<cwd>/hp.obo` are the
+/// same. If a load fails, the loaded ontologies are unchanged.
 ///
-/// If loads of two different locations run concurrently, the one that finishes last wins.
+/// Loads run one at a time: a load started while another is running waits for it.
+/// Searches and unloads do not wait for a running load.
 ///
 /// # Memory
 ///
@@ -111,13 +116,28 @@ mod test_support;
 /// # Errors
 ///
 /// [`Error::InvalidLocation`], [`Error::NotFound`], [`Error::Store`],
-/// [`Error::TooLarge`] or [`Error::Parse`]. Each error's message names the normalised
-/// location.
+/// [`Error::TooLarge`], [`Error::OverBudget`] or [`Error::Parse`]. Each error's message
+/// names the normalised location.
 pub async fn load(location: &str) -> Result<(), Error> {
     cache::GLOBAL.load(location).await
 }
 
-/// Searches the active ontology (see [`load`]) for terms matching `query`.
+/// Unloads the ontology loaded from `location`, freeing its memory and its share of the
+/// 500 MB limit (see [`load`]).
+///
+/// Locations are compared after normalisation, as in [`load`]. Unloading a location that
+/// is not loaded returns `Ok` and changes nothing. A location that could never be loaded
+/// (for example one with an unsupported scheme) is not loaded, so it also returns `Ok`.
+/// A running [`search`] finishes before the ontology is removed.
+///
+/// # Errors
+///
+/// [`Error::InvalidLocation`] if `location` cannot be parsed.
+pub async fn unload(location: &str) -> Result<(), Error> {
+    cache::GLOBAL.unload(location)
+}
+
+/// Searches every loaded ontology (see [`load`]) for terms matching `query`.
 ///
 /// Only named, non-obsolete `[Term]` frames are searched. Matching ignores case.
 ///
@@ -136,7 +156,7 @@ pub async fn load(location: &str) -> Result<(), Error> {
 ///
 /// # Ranking
 ///
-/// Each term appears once, ranked by its best match:
+/// Each term appears once per ontology it is in, ranked by its best match:
 ///
 /// 1. the query equals the ID
 /// 2. the query is a prefix of the ID
@@ -149,10 +169,12 @@ pub async fn load(location: &str) -> Result<(), Error> {
 /// 9. any other word match on the name or an EXACT synonym
 ///
 /// Tiers 5–8 compare case-insensitively, treating runs of non-alphanumeric characters
-/// as one space. Within a tier, results are sorted by name (ignoring case), then ID.
-/// At most [`SearchOptions::limit`] results are returned.
+/// as one space. Within a tier, results are sorted by name (ignoring case), then ID,
+/// then [`Term::source`]. The results of all loaded ontologies are ranked together, and
+/// at most [`SearchOptions::limit`] results are returned in total.
 ///
-/// Results are full [`Term`] entries and serialize to JSON with `serde`.
+/// Results are full [`Term`] entries and serialize to JSON with `serde`. Each one's
+/// [`Term::source`] is the normalised location of the ontology it came from.
 ///
 /// # Example
 ///
@@ -163,6 +185,15 @@ pub async fn load(location: &str) -> Result<(), Error> {
 /// let results = seqa_obos::search("microceph", &seqa_obos::SearchOptions::default())?;
 /// assert_eq!(results[0].id, "HP:0000252");
 /// assert_eq!(results[0].name, "Microcephaly");
+/// assert!(results[0].source.ends_with("/tests/fixtures/mini.obo"));
+///
+/// // A second ontology is searched alongside the first.
+/// seqa_obos::load("tests/fixtures/mini2.obo").await?;
+/// let both = seqa_obos::search("microcephaly", &seqa_obos::SearchOptions::default())?;
+/// assert_eq!(both[0].id, "HP:0000252");
+/// assert_eq!(both[1].id, "MONDO:0001149");
+/// assert!(both[1].source.ends_with("/tests/fixtures/mini2.obo"));
+/// seqa_obos::unload("tests/fixtures/mini2.obo").await?;
 ///
 /// // "Small head" is an EXACT synonym of HP:0000252 in this file.
 /// let with = seqa_obos::search("small head", &seqa_obos::SearchOptions::default())?;
@@ -178,25 +209,25 @@ pub async fn load(location: &str) -> Result<(), Error> {
 ///
 /// # Errors
 ///
-/// [`Error::NotLoaded`] if no ontology has been loaded, and
+/// [`Error::NotLoaded`] if no ontology is loaded, and
 /// [`Error::InvalidArgument`] if `options.limit` is 0.
 pub fn search(query: &str, options: &SearchOptions) -> Result<Vec<Term>, Error> {
     search::check_options(options)?;
-    let loaded = cache::GLOBAL.current()?;
-    let hits = search::search_indexed(&loaded.ontology, query, options);
-    Ok(hits.into_iter().map(|t| t.term.clone()).collect())
+    let loaded = cache::GLOBAL.require_loaded()?;
+    let hits = search::search_indexed(&loaded, query, options);
+    Ok(search::result_terms(&hits))
 }
 
 /// Like [`search`], but returns each result as its OBO `[Term]` stanza. Used by the CLI.
 #[doc(hidden)]
 pub fn search_obo_text(query: &str, options: &SearchOptions) -> Result<Vec<String>, Error> {
     search::check_options(options)?;
-    let loaded = cache::GLOBAL.current()?;
-    let hits = search::search_indexed(&loaded.ontology, query, options);
+    let loaded = cache::GLOBAL.require_loaded()?;
+    let hits = search::search_indexed(&loaded, query, options);
     Ok(search::obo_text(&hits))
 }
 
-/// Errors returned by [`load`] and [`search`].
+/// Errors returned by [`load`], [`unload`] and [`search`].
 ///
 /// The enum is `#[non_exhaustive]`, so variants may be added in later versions; a `match`
 /// on it needs a `_ =>` arm.
@@ -219,19 +250,33 @@ pub enum Error {
         #[source]
         source: object_store::Error,
     },
-    /// The object is larger than the 4 GB (4,294,967,296 bytes) limit. Its body was not
+    /// The object is larger than the 500 MB (524,288,000 bytes) limit. Its body was not
     /// downloaded.
-    #[error("{location} is {size} bytes, which is larger than the 4 GB (4294967296 bytes) limit")]
+    #[error("{location} is {size} bytes, which is larger than the 500 MB (524288000 bytes) limit")]
     TooLarge {
         /// The normalised location.
         location: String,
         /// The object's size in bytes, as reported by the store.
         size: u64,
     },
+    /// The object would take the combined size of the loaded ontologies over the 500 MB
+    /// (524,288,000 bytes) limit. Its body was not downloaded.
+    #[error(
+        "{location} is {size} bytes, and {loaded} bytes of ontologies are already loaded, \
+         which is more than the 500 MB (524288000 bytes) limit"
+    )]
+    OverBudget {
+        /// The normalised location.
+        location: String,
+        /// The object's size in bytes, as reported by the store.
+        size: u64,
+        /// The combined size in bytes of the ontologies already loaded.
+        loaded: u64,
+    },
     /// The content is not valid OBO. Holds the location and the parser's message.
     #[error("failed to parse OBO from {0}")]
     Parse(String),
-    /// A search was run before any ontology was loaded.
+    /// A search was run while no ontology was loaded.
     #[error("no ontology has been loaded")]
     NotLoaded,
     /// An argument was out of range (for example a zero search limit).
@@ -279,10 +324,20 @@ mod error_tests {
         assert_eq!(
             Error::TooLarge {
                 location: "s3://b/k".into(),
-                size: 4_294_967_297
+                size: 524_288_001
             }
             .to_string(),
-            "s3://b/k is 4294967297 bytes, which is larger than the 4 GB (4294967296 bytes) limit"
+            "s3://b/k is 524288001 bytes, which is larger than the 500 MB (524288000 bytes) limit"
+        );
+        assert_eq!(
+            Error::OverBudget {
+                location: "s3://b/k".into(),
+                size: 157_286_400,
+                loaded: 419_430_400
+            }
+            .to_string(),
+            "s3://b/k is 157286400 bytes, and 419430400 bytes of ontologies are already \
+             loaded, which is more than the 500 MB (524288000 bytes) limit"
         );
         assert_eq!(
             Error::Parse("file:///x.obo: expected frame".into()).to_string(),
@@ -310,5 +365,18 @@ mod error_tests {
             source.downcast_ref::<object_store::Error>(),
             Some(object_store::Error::NotImplemented { .. })
         ));
+    }
+}
+
+#[cfg(test)]
+mod unload_tests {
+    use super::{Error, SearchOptions, load, search, unload};
+
+    #[tokio::test]
+    async fn unloading_the_last_ontology_makes_search_not_loaded() {
+        load("tests/fixtures/mini.obo").await.unwrap();
+        unload("tests/fixtures/mini.obo").await.unwrap();
+        let err = search("microceph", &SearchOptions::default()).unwrap_err();
+        assert!(matches!(err, Error::NotLoaded), "{err:?}");
     }
 }

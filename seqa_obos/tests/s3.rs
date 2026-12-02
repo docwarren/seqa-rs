@@ -17,13 +17,21 @@
 //! Needs AWS credentials in the standard environment and `OBOS_TEST_S3_URL` set to the
 //! `s3://` URL of an HPO `.obo` file.
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use seqa_obos::{Error, SearchOptions, Term, load, search};
 
 fn url() -> String {
     "s3://com.soma23.data/resources/hpo.obo".to_string()
+}
+
+/// Serialises the tests that time a load against the tests that run one, because loads
+/// run one at a time.
+static LOCK: Mutex<()> = Mutex::new(());
+
+fn serial() -> MutexGuard<'static, ()> {
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn block_on<F: std::future::Future>(f: F) -> F::Output {
@@ -74,6 +82,7 @@ fn exact_synonym_search_by_default() {
 
 #[test]
 fn missing_key_is_not_found() {
+    let _g = serial();
     let mut missing = url::Url::parse(&url()).unwrap();
     missing
         .path_segments_mut()
@@ -88,6 +97,7 @@ fn missing_key_is_not_found() {
 
 #[test]
 fn reloading_same_url_is_a_no_op() {
+    let _g = serial();
     ensure_loaded();
     let start = Instant::now();
     block_on(load(&url())).unwrap();

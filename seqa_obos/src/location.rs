@@ -21,7 +21,8 @@ use url::Url;
 use crate::Error;
 
 /// Normalises a location: URLs (scheme longer than one character) pass through,
-/// anything else is treated as a filesystem path and becomes an absolute `file://` URL.
+/// anything else is treated as a filesystem path and becomes an absolute `file://` URL
+/// with any `.` and `..` segments resolved.
 pub(crate) fn normalise(location: &str) -> Result<Url, Error> {
     if let Ok(url) = Url::parse(location)
         && url.scheme().len() > 1
@@ -29,8 +30,11 @@ pub(crate) fn normalise(location: &str) -> Result<Url, Error> {
         return Ok(url);
     }
     let invalid = |reason: &str| Error::InvalidLocation(format!("{location}: {reason}"));
-    let abs = std::path::absolute(location).map_err(|e| invalid(&e.to_string()))?;
-    Url::from_file_path(&abs).map_err(|()| invalid("not a valid file path"))
+    let absolute_path = std::path::absolute(location).map_err(|e| invalid(&e.to_string()))?;
+    let file_url =
+        Url::from_file_path(&absolute_path).map_err(|()| invalid("not a valid file path"))?;
+    let file_url_text = file_url.to_string();
+    Url::parse(&file_url_text).map_err(|e| invalid(&e.to_string()))
 }
 
 /// Environment variable prefixes that may configure a store: the variables
@@ -104,6 +108,13 @@ mod tests {
         let url = normalise("c:/x.obo").unwrap();
         assert_eq!(url.scheme(), "file");
         assert_eq!(url.as_str(), cwd_url("c:/x.obo"));
+    }
+
+    #[test]
+    fn dot_dot_segments_in_a_path_are_resolved() {
+        let normalised = normalise("fixtures/../x.obo").unwrap();
+        let expected = cwd_url("x.obo");
+        assert_eq!(normalised.as_str(), expected);
     }
 
     #[test]

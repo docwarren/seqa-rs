@@ -15,6 +15,8 @@
 
 #![cfg(feature = "cli")]
 
+mod common;
+
 use assert_cmd::Command;
 use predicates::prelude::*;
 
@@ -129,6 +131,8 @@ fn json_output() {
     assert!(t["def"]["text"].is_string());
     assert_eq!(t["synonyms"].as_array().unwrap().len(), 5);
     assert_eq!(t["is_a"][0]["comment"], "Decreased head circumference");
+    let mini_url = common::fixture_url("mini.obo");
+    assert_eq!(t["source"], mini_url);
 }
 
 #[test]

@@ -15,7 +15,7 @@
 
 //! Loading over plain `http://` from a local test server.
 
-use seqa_obos::{Error, SearchOptions, load, search};
+use seqa_obos::{Error, SearchOptions, load, search, unload};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -73,7 +73,10 @@ async fn http_load_and_missing_path() {
         other => panic!("expected NotFound, got {other:?}"),
     }
 
-    load(&format!("{base}/mini.obo")).await.unwrap();
+    let mini = format!("{base}/mini.obo");
+    load(&mini).await.unwrap();
     let r = search("microcephaly", &SearchOptions::default()).unwrap();
     assert_eq!(r[0].id, "HP:0000252");
+    assert_eq!(r[0].source, mini);
+    unload(&mini).await.unwrap();
 }

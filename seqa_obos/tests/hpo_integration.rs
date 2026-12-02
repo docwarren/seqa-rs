@@ -23,6 +23,8 @@
 //! - `oracle_search()`: a reference implementation of the spec's matching and ranking
 //!   rules over terms parsed with `fastobo`, used to check the full ranked list.
 
+mod common;
+
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -403,11 +405,14 @@ fn check_term_json(id: &str, t: &Json) {
     let obj = t.as_object().unwrap();
     assert_eq!(t["id"], id);
     assert_eq!(t["name"], raw_values(st, "name")[0], "{id}");
+    let hp_url = common::fixture_url("hp.obo");
+    assert_eq!(t["source"], hp_url, "{id}");
 
     // Only known keys; never is_obsolete.
     for k in obj.keys() {
         let known = k == "id"
             || k == "name"
+            || k == "source"
             || LIST_FIELDS.iter().any(|(_, j)| j == k)
             || SINGLE_FIELDS.iter().any(|(_, j)| j == k);
         assert!(known, "{id}: unexpected key {k}");

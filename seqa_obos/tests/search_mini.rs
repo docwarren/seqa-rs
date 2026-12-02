@@ -13,21 +13,35 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use seqa_obos::{SearchOptions, SynonymScope, load, search, search_obo_text};
+//! Searching `mini.obo` through the public API.
+//!
+//! Every test loads the process-wide ontology, so they are serialised with `LOCK`, and
+//! each one unloads what it loaded.
+
+mod common;
+
+use tokio::sync::{Mutex, MutexGuard};
+
+use seqa_obos::{SearchOptions, SynonymScope, load, search, search_obo_text, unload};
 
 const MINI: &str = "./tests/fixtures/mini.obo";
 
+static LOCK: Mutex<()> = Mutex::const_new(());
+
+async fn serial() -> MutexGuard<'static, ()> {
+    LOCK.lock().await
+}
+
 async fn ids(q: &str) -> Vec<String> {
     load(MINI).await.unwrap();
-    search(q, &SearchOptions::default())
-        .unwrap()
-        .into_iter()
-        .map(|t| t.id)
-        .collect()
+    let results = search(q, &SearchOptions::default()).unwrap();
+    unload(MINI).await.unwrap();
+    results.into_iter().map(|t| t.id).collect()
 }
 
 #[tokio::test]
 async fn microceph_excludes_obsolete() {
+    let _g = serial().await;
     let r = ids("microceph").await;
     for id in [
         "HP:0000252",
@@ -43,6 +57,7 @@ async fn microceph_excludes_obsolete() {
 
 #[tokio::test]
 async fn progressive_micr() {
+    let _g = serial().await;
     let r = ids("progressive micr").await;
     for id in ["HP:0000253", "HP:0000254", "HP:0000255"] {
         assert!(r.contains(&id.to_string()), "{id} missing from {r:?}");
@@ -52,11 +67,15 @@ async fn progressive_micr() {
 
 #[tokio::test]
 async fn id_search_returns_full_entry() {
+    let _g = serial().await;
     load(MINI).await.unwrap();
     let r = search("hp:0000252", &SearchOptions::default()).unwrap();
+    unload(MINI).await.unwrap();
     let t = &r[0];
+    let mini_url = common::fixture_url("mini.obo");
     assert_eq!(t.id, "HP:0000252");
     assert_eq!(t.name, "Microcephaly");
+    assert_eq!(t.source, mini_url);
     assert_eq!(t.alt_ids[0].value.id, "HP:0001366");
     let def = &t.def.as_ref().unwrap().value;
     assert!(def.text.starts_with("Head circumference below"));
@@ -83,7 +102,9 @@ async fn id_search_returns_full_entry() {
 
 #[tokio::test]
 async fn obo_text_search() {
+    let _g = serial().await;
     load(MINI).await.unwrap();
     let text = search_obo_text("hp:0000252", &SearchOptions::default()).unwrap();
+    unload(MINI).await.unwrap();
     assert!(text[0].starts_with("[Term]\nid: HP:0000252\nname: Microcephaly\n"));
 }

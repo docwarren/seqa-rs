@@ -16,7 +16,9 @@
 //! Tokenising, matching and ranking.
 
 use crate::Error;
-use crate::index::{IndexedSynonym, IndexedTerm, Ontology};
+use crate::Term;
+use crate::cache::LoadedOntology;
+use crate::index::{IndexedSynonym, IndexedTerm};
 
 /// Lowercases `text` and splits it into words at every non-alphanumeric character.
 pub(crate) fn tokenise(text: &str) -> Vec<String> {
@@ -160,32 +162,70 @@ pub(crate) fn check_options(options: &SearchOptions) -> Result<(), Error> {
     Ok(())
 }
 
-/// Matches, ranks and truncates to `options.limit`. Returns no results for a
-/// too-short query. Callers check the options first with [`check_options`].
+/// A matching term, its ranking tier and the location of its ontology.
+type Hit<'a> = (u8, &'a IndexedTerm, &'a str);
+
+/// A result term and the location of its ontology.
+pub(crate) type SourcedTerm<'a> = (&'a IndexedTerm, &'a str);
+
+fn ontology_hits<'a>(
+    entry: &'a LoadedOntology,
+    query: &Query,
+    include_synonyms: bool,
+) -> Vec<Hit<'a>> {
+    let source = entry.key.as_str();
+    entry
+        .ontology
+        .terms
+        .iter()
+        .filter_map(|t| {
+            let tier = match_tier(t, query, include_synonyms)?;
+            Some((tier, t, source))
+        })
+        .collect()
+}
+
+fn sort_hits(hits: &mut [Hit]) {
+    hits.sort_by(|(tier_a, term_a, source_a), (tier_b, term_b, source_b)| {
+        let key_a = (tier_a, &term_a.name_lower, &term_a.term.id, source_a);
+        let key_b = (tier_b, &term_b.name_lower, &term_b.term.id, source_b);
+        key_a.cmp(&key_b)
+    });
+}
+
+/// Matches every loaded ontology, ranks the merged hits and truncates to
+/// `options.limit`. Each result is paired with its ontology's location. Returns no
+/// results for a too-short query. Callers check the options first with
+/// [`check_options`].
 pub(crate) fn search_indexed<'a>(
-    ontology: &'a Ontology,
+    loaded: &'a [LoadedOntology],
     query: &str,
     options: &SearchOptions,
-) -> Vec<&'a IndexedTerm> {
+) -> Vec<SourcedTerm<'a>> {
     if is_query_too_short(query) {
         return Vec::new();
     }
     let q = Query::new(query);
-    let mut hits: Vec<(u8, &IndexedTerm)> = ontology
-        .terms
-        .iter()
-        .filter_map(|t| match_tier(t, &q, options.include_synonyms).map(|r| (r, t)))
-        .collect();
-    hits.sort_by(|(ra, a), (rb, b)| {
-        (ra, &a.name_lower, &a.term.id).cmp(&(rb, &b.name_lower, &b.term.id))
-    });
+    let mut hits: Vec<Hit> = Vec::new();
+    for entry in loaded {
+        let entry_hits = ontology_hits(entry, &q, options.include_synonyms);
+        hits.extend(entry_hits);
+    }
+    sort_hits(&mut hits);
     hits.truncate(options.limit);
-    hits.into_iter().map(|(_, t)| t).collect()
+    hits.into_iter().map(|(_, t, source)| (t, source)).collect()
 }
 
-/// Each term's OBO `[Term]` stanza, as written by `fastobo`.
-pub(crate) fn obo_text(terms: &[&IndexedTerm]) -> Vec<String> {
-    terms.iter().map(|t| t.frame.to_string()).collect()
+/// Each result as a [`Term`] carrying its ontology's location.
+pub(crate) fn result_terms(hits: &[SourcedTerm]) -> Vec<Term> {
+    hits.iter()
+        .map(|(t, source)| t.term.with_source(source))
+        .collect()
+}
+
+/// Each result's OBO `[Term]` stanza, as written by `fastobo`.
+pub(crate) fn obo_text(hits: &[SourcedTerm]) -> Vec<String> {
+    hits.iter().map(|(t, _)| t.frame.to_string()).collect()
 }
 
 #[cfg(test)]
@@ -315,11 +355,86 @@ mod tests {
         );
     }
 
-    fn ids(o: &Ontology, q: &str, opts: &SearchOptions) -> Vec<String> {
-        search_indexed(o, q, opts)
-            .iter()
-            .map(|t| t.term.id.clone())
-            .collect()
+    const SOURCE: &str = "mem:///test.obo";
+
+    fn entry(key: &str, ontology: Ontology) -> LoadedOntology {
+        LoadedOntology {
+            key: key.to_string(),
+            size: 0,
+            ontology,
+        }
+    }
+
+    fn one(ontology: Ontology) -> Vec<LoadedOntology> {
+        vec![entry(SOURCE, ontology)]
+    }
+
+    fn ids(loaded: &[LoadedOntology], q: &str, opts: &SearchOptions) -> Vec<String> {
+        let hits = search_indexed(loaded, q, opts);
+        let terms = result_terms(&hits);
+        terms.into_iter().map(|t| t.id).collect()
+    }
+
+    fn mini2() -> Ontology {
+        let doc = fastobo::from_file(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/mini2.obo"
+        ))
+        .unwrap();
+        Ontology::from_doc(doc)
+    }
+
+    #[test]
+    fn results_from_every_ontology_are_merged_by_tier_name_then_id() {
+        let loaded = vec![
+            entry("mem:///mini.obo", mini()),
+            entry("mem:///mini2.obo", mini2()),
+        ];
+        let r = ids(&loaded, "microcephaly", &no_syn(100));
+        assert_eq!(
+            r[..4],
+            ["HP:0000252", "MONDO:0001149", "HP:0000256", "HP:0000255"]
+        );
+    }
+
+    #[test]
+    fn results_carry_the_source_of_their_ontology() {
+        let loaded = vec![
+            entry("mem:///mini.obo", mini()),
+            entry("mem:///mini2.obo", mini2()),
+        ];
+        let hits = search_indexed(&loaded, "microcephaly", &no_syn(2));
+        let terms = result_terms(&hits);
+        assert_eq!(terms[0].source, "mem:///mini.obo");
+        assert_eq!(terms[1].source, "mem:///mini2.obo");
+    }
+
+    #[test]
+    fn limit_applies_to_the_merged_list() {
+        let loaded = vec![
+            entry("mem:///a.obo", many(10)),
+            entry("mem:///b.obo", many(10)),
+        ];
+        let options = SearchOptions {
+            limit: 5,
+            ..Default::default()
+        };
+        let found = ids(&loaded, "abnormal", &options);
+        assert_eq!(found.len(), 5);
+    }
+
+    #[test]
+    fn one_id_in_two_ontologies_appears_once_per_ontology_ordered_by_source() {
+        let source = "[Term]\nid: X:1\nname: Shared thing\n";
+        let loaded = vec![
+            entry("mem:///b.obo", ontology(source)),
+            entry("mem:///a.obo", ontology(source)),
+        ];
+        let hits = search_indexed(&loaded, "shared", &no_syn(100));
+        let terms = result_terms(&hits);
+        let sources: Vec<&str> = terms.iter().map(|t| t.source.as_str()).collect();
+        assert_eq!(sources, ["mem:///a.obo", "mem:///b.obo"]);
+        assert!(terms.iter().all(|t| t.id == "X:1"));
     }
 
     fn no_syn(limit: usize) -> SearchOptions {
@@ -346,7 +461,7 @@ mod tests {
 
     #[test]
     fn default_limit_is_100() {
-        let o = many(250);
+        let o = one(many(250));
         let all = ids(
             &o,
             "abnormal",
@@ -361,7 +476,7 @@ mod tests {
 
     #[test]
     fn custom_limit() {
-        let o = many(250);
+        let o = one(many(250));
         let all = ids(
             &o,
             "abnormal",
@@ -394,32 +509,33 @@ mod tests {
         for q in ["hp", "hp:", "a b", "   ", "", "ab!", "--x--y"] {
             assert!(is_query_too_short(q), "{q:?}");
             assert!(
-                search_indexed(&mini(), q, &SearchOptions::default()).is_empty(),
+                search_indexed(&one(mini()), q, &SearchOptions::default()).is_empty(),
                 "{q:?}"
             );
         }
         for q in ["abn", "hp:0", "a b c", "  é1x "] {
             assert!(!is_query_too_short(q), "{q:?}");
         }
-        assert!(!ids(&mini(), "abn", &SearchOptions::default()).is_empty());
-        assert!(!ids(&mini(), "hp:0", &SearchOptions::default()).is_empty());
+        assert!(!ids(&one(mini()), "abn", &SearchOptions::default()).is_empty());
+        assert!(!ids(&one(mini()), "hp:0", &SearchOptions::default()).is_empty());
     }
 
     #[test]
     fn exact_id_first() {
-        assert_eq!(ids(&mini(), "HP:000025", &no_syn(100))[0], "HP:000025");
+        assert_eq!(ids(&one(mini()), "HP:000025", &no_syn(100))[0], "HP:000025");
     }
 
     #[test]
     fn id_before_alt_id_in_results() {
-        let o =
-            ontology("[Term]\nid: X:12\nname: Aaa\nalt_id: X:11\n\n[Term]\nid: X:11\nname: Zzz\n");
+        let o = one(ontology(
+            "[Term]\nid: X:12\nname: Aaa\nalt_id: X:11\n\n[Term]\nid: X:11\nname: Zzz\n",
+        ));
         assert_eq!(ids(&o, "x:11", &no_syn(100)), ["X:11", "X:12"]);
     }
 
     #[test]
     fn exact_name_then_prefix_with_ties_by_name_then_other() {
-        let r = ids(&mini(), "microcephaly", &no_syn(100));
+        let r = ids(&one(mini()), "microcephaly", &no_syn(100));
         assert_eq!(r[..3], ["HP:0000252", "HP:0000256", "HP:0000255"]);
         assert!(r.contains(&"HP:0000253".to_string()));
         assert!(r.iter().position(|i| i == "HP:0000253") > Some(2));
@@ -427,17 +543,17 @@ mod tests {
 
     #[test]
     fn ties_sorted_by_lowercase_name_then_id() {
-        let o = ontology(
+        let o = one(ontology(
             "[Term]\nid: X:3\nname: beta thing\n\n[Term]\nid: X:2\nname: Alpha thing\n\n\
              [Term]\nid: X:1\nname: alpha thing\n",
-        );
+        ));
         assert_eq!(ids(&o, "thing", &no_syn(100)), ["X:1", "X:2", "X:3"]);
     }
 
     #[test]
     fn obo_text_of_results() {
-        let o = mini();
-        let hits = search_indexed(&o, "HP:0000252", &no_syn(1));
+        let loaded = one(mini());
+        let hits = search_indexed(&loaded, "HP:0000252", &no_syn(1));
         let text = obo_text(&hits);
         assert_eq!(text.len(), 1);
         assert!(
@@ -460,33 +576,33 @@ mod tests {
 
     #[test]
     fn exact_synonym_matched_by_default_and_not_when_off() {
-        let o = mini();
+        let o = one(mini());
         assert!(ids(&o, "small head", &SearchOptions::default()).contains(&"HP:0000252".into()));
         assert!(!ids(&o, "small head", &no_syn(100)).contains(&"HP:0000252".into()));
     }
 
     #[test]
     fn narrow_synonym_never_matched() {
-        assert!(ids(&mini(), "severe micro", &SearchOptions::default()).is_empty());
+        assert!(ids(&one(mini()), "severe micro", &SearchOptions::default()).is_empty());
         assert_eq!(syn_rank("severe", "HP:0000252"), None);
     }
 
     #[test]
     fn broad_and_related_never_matched() {
-        assert!(ids(&mini(), "reduced brain", &SearchOptions::default()).is_empty());
-        assert!(ids(&mini(), "braincase anomaly", &SearchOptions::default()).is_empty());
+        assert!(ids(&one(mini()), "reduced brain", &SearchOptions::default()).is_empty());
+        assert!(ids(&one(mini()), "braincase anomaly", &SearchOptions::default()).is_empty());
     }
 
     #[test]
     fn synonym_matches_kept_alongside_name_matches() {
-        let r = ids(&mini(), "microcephaly", &SearchOptions::default());
+        let r = ids(&one(mini()), "microcephaly", &SearchOptions::default());
         assert!(r.contains(&"HP:0000252".into()));
         assert!(r.contains(&"HP:0011451".into()), "{r:?}");
     }
 
     #[test]
     fn name_and_synonym_match_appears_once_as_name_match() {
-        let r = ids(&mini(), "microceph", &SearchOptions::default());
+        let r = ids(&one(mini()), "microceph", &SearchOptions::default());
         assert_eq!(r.iter().filter(|i| *i == "HP:0000252").count(), 1);
         assert_eq!(syn_rank("microceph", "HP:0000252"), Some(6));
     }
@@ -500,7 +616,7 @@ mod tests {
 
     #[test]
     fn name_prefix_before_exact_synonym() {
-        let r = ids(&mini(), "small head", &SearchOptions::default());
+        let r = ids(&one(mini()), "small head", &SearchOptions::default());
         assert_eq!(r, ["HP:0040196", "HP:0000252"]);
     }
 
@@ -508,26 +624,20 @@ mod tests {
     fn only_the_exact_synonym_term_matches() {
         // HP:0000261 has EXACT "Tiny skull"; HP:0000262 has it only as NARROW.
         assert_eq!(
-            ids(&mini(), "tiny skull", &SearchOptions::default()),
+            ids(&one(mini()), "tiny skull", &SearchOptions::default()),
             ["HP:0000261"]
         );
     }
 
     #[test]
     fn typedefs_are_ignored() {
-        assert!(ids(&mini(), "part", &SearchOptions::default()).is_empty());
+        assert!(ids(&one(mini()), "part", &SearchOptions::default()).is_empty());
     }
 
     #[test]
     fn non_hpo_ontology() {
-        let doc = fastobo::from_file(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tests/fixtures/mini2.obo"
-        ))
-        .unwrap();
-        let o = Ontology::from_doc(doc);
         assert_eq!(
-            ids(&o, "microceph", &SearchOptions::default()),
+            ids(&one(mini2()), "microceph", &SearchOptions::default()),
             ["MONDO:0001149"]
         );
     }

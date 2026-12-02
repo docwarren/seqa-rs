@@ -16,9 +16,11 @@
 //! Error paths over plain `http://` from a local test server, through the library and
 //! the CLI. Offline: the server binds 127.0.0.1 on an ephemeral port.
 
+mod common;
+
 use tokio::sync::{Mutex, MutexGuard};
 
-use seqa_obos::{Error, SearchOptions, load, search};
+use seqa_obos::{Error, SearchOptions, load, search, unload};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -105,14 +107,22 @@ fn ids(q: &str) -> Vec<String> {
         .collect()
 }
 
+/// Asserts mini and mini2 are both loaded: "microcephaly" matches terms from each.
+fn assert_mini_and_mini2_loaded() {
+    let r = ids("microcephaly");
+    assert_eq!(r[..2], ["HP:0000252", "MONDO:0001149"]);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn library_http_failures_keep_previous_ontology() {
+async fn library_http_failures_keep_the_loaded_set() {
     let _g = serial().await;
     let base = serve().await;
 
-    load(&format!("{base}/mini.obo")).await.unwrap();
-    load(&format!("{base}/mini2.obo")).await.unwrap();
-    assert_eq!(ids("microcephaly"), ["MONDO:0001149"]);
+    let mini = format!("{base}/mini.obo");
+    let mini2 = format!("{base}/mini2.obo");
+    load(&mini).await.unwrap();
+    load(&mini2).await.unwrap();
+    assert_mini_and_mini2_loaded();
 
     let bad = format!("{base}/bad.obo");
     match load(&bad).await {
@@ -122,34 +132,39 @@ async fn library_http_failures_keep_previous_ontology() {
         }
         other => panic!("expected Parse, got {other:?}"),
     }
-    assert_eq!(ids("microcephaly"), ["MONDO:0001149"]);
+    assert_mini_and_mini2_loaded();
 
     let forbidden = format!("{base}/forbidden.obo");
     match load(&forbidden).await {
         Err(Error::Store { .. }) => {}
         other => panic!("expected Store for 403, got {other:?}"),
     }
-    assert_eq!(ids("microcephaly"), ["MONDO:0001149"]);
+    assert_mini_and_mini2_loaded();
 
     let missing = format!("{base}/missing.obo");
     match load(&missing).await {
         Err(Error::NotFound(loc)) => assert_eq!(loc, missing),
         other => panic!("expected NotFound, got {other:?}"),
     }
-    assert_eq!(ids("microcephaly"), ["MONDO:0001149"]);
+    assert_mini_and_mini2_loaded();
+
+    unload(&mini).await.unwrap();
+    unload(&mini2).await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn library_unreachable_server_is_store_error() {
     let _g = serial().await;
     let base = serve().await;
-    load(&format!("{base}/mini.obo")).await.unwrap();
+    let mini = format!("{base}/mini.obo");
+    load(&mini).await.unwrap();
     let url = refused_url().await;
     match load(&url).await {
         Err(Error::Store { .. }) => {}
         other => panic!("expected Store, got {other:?}"),
     }
     assert_eq!(ids("hp:0000252")[0], "HP:0000252");
+    unload(&mini).await.unwrap();
 }
 
 #[cfg(feature = "cli")]
@@ -213,11 +228,13 @@ mod cli {
             .stderr(predicate::str::contains("error:"));
     }
 
-    /// Text and JSON over http:// are identical to the same file read from disk.
+    /// Text and JSON over http:// are identical to the same file read from disk, apart
+    /// from each JSON result's `source`, which names the location it was loaded from.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn http_output_matches_local_file_output() {
         let base = serve().await;
         let url = format!("{base}/mini.obo");
+        let file_url = common::fixture_url("mini.obo");
         for extra in [
             vec![],
             vec!["--json".to_string()],
@@ -230,9 +247,11 @@ mod cli {
             let h = run(via_http).await.success().get_output().stdout.clone();
             let f = run(via_file).await.success().get_output().stdout.clone();
             assert!(!h.is_empty());
+            let via_http_output = String::from_utf8(h).unwrap();
+            let via_file_output = String::from_utf8(f).unwrap();
             assert_eq!(
-                String::from_utf8(h).unwrap(),
-                String::from_utf8(f).unwrap(),
+                via_http_output.replace(&url, &file_url),
+                via_file_output,
                 "{extra:?}"
             );
         }

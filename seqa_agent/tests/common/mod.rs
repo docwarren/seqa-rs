@@ -61,10 +61,13 @@ impl FakeOllama {
 }
 
 pub fn mini_obo_path() -> String {
-    let relative = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../seqa_obos/tests/fixtures/mini.obo"
-    );
+    obo_fixture_path("mini.obo")
+}
+
+/// The canonical path of `seqa_obos/tests/fixtures/<name>`.
+pub fn obo_fixture_path(name: &str) -> String {
+    let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/../seqa_obos/tests/fixtures");
+    let relative = std::path::Path::new(fixtures).join(name);
     let canonical = std::fs::canonicalize(relative).unwrap();
     canonical.display().to_string()
 }

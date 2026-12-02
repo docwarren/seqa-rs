@@ -13,14 +13,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Concurrent searches and loads against the process-wide ontology.
+//! Concurrent searches, loads and unloads against the process-wide ontologies.
 //!
-//! Tests are serialised with `LOCK` because they all swap the global ontology.
+//! Tests are serialised with `LOCK` because they all change the global ontologies, and
+//! each one unloads what it loaded.
+
+mod common;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
-use seqa_obos::{SearchOptions, load, search};
+use common::{assert_nothing_loaded, unload_all};
+use seqa_obos::{SearchOptions, load, search, unload};
 
 const MINI: &str = "./tests/fixtures/mini.obo";
 const MINI2: &str = "./tests/fixtures/mini2.obo";
@@ -48,28 +52,35 @@ fn ids(q: &str) -> Vec<String> {
         .collect()
 }
 
-/// Many threads search while the main thread keeps swapping between two ontologies.
-/// Every result list must be exactly the result for one of the two ontologies, never a
-/// mix, a partial list, an error or a panic.
+fn unload_all_and_check(rt: &tokio::runtime::Runtime, locations: &[&str]) {
+    rt.block_on(unload_all(locations));
+    assert_nothing_loaded();
+}
+
+/// Many threads search while the main thread keeps loading and unloading mini2 with mini
+/// loaded. Every result list must be exactly the result for mini alone or for both, never
+/// a partial list, an error or a panic.
 #[test]
-fn searches_during_swaps_see_one_whole_ontology() {
+fn searches_during_load_and_unload_see_one_whole_set() {
     let _g = serial();
     let rt = runtime();
     const Q: &str = "microcephaly";
 
     rt.block_on(load(MINI)).unwrap();
-    let a = ids(Q);
+    let mini_alone = ids(Q);
     rt.block_on(load(MINI2)).unwrap();
-    let b = ids(Q);
+    let both = ids(Q);
+    rt.block_on(unload(MINI2)).unwrap();
     assert!(
-        a.len() > 1 && a.iter().all(|i| i.starts_with("HP:")),
-        "{a:?}"
+        mini_alone.len() > 1 && mini_alone.iter().all(|i| i.starts_with("HP:")),
+        "{mini_alone:?}"
     );
-    assert_eq!(b, ["MONDO:0001149"]);
+    assert!(both.contains(&"MONDO:0001149".to_string()), "{both:?}");
+    assert_eq!(both.len(), mini_alone.len() + 1);
 
     let stop = AtomicBool::new(false);
-    let seen_a = AtomicUsize::new(0);
-    let seen_b = AtomicUsize::new(0);
+    let seen_mini_alone = AtomicUsize::new(0);
+    let seen_both = AtomicUsize::new(0);
     std::thread::scope(|s| {
         let mut handles = Vec::new();
         for _ in 0..8 {
@@ -77,52 +88,50 @@ fn searches_during_swaps_see_one_whole_ontology() {
                 let mut n = 0usize;
                 while !stop.load(Ordering::Relaxed) || n == 0 {
                     let got = ids(Q);
-                    if got == a {
-                        seen_a.fetch_add(1, Ordering::Relaxed);
-                    } else if got == b {
-                        seen_b.fetch_add(1, Ordering::Relaxed);
+                    if got == mini_alone {
+                        seen_mini_alone.fetch_add(1, Ordering::Relaxed);
+                    } else if got == both {
+                        seen_both.fetch_add(1, Ordering::Relaxed);
                     } else {
-                        panic!("mixed or partial result: {got:?}");
+                        panic!("partial result: {got:?}");
                     }
                     n += 1;
                 }
                 n
             }));
         }
-        for i in 0..100 {
-            let loc = if i % 2 == 0 { MINI } else { MINI2 };
-            rt.block_on(load(loc)).unwrap();
+        for _ in 0..50 {
+            rt.block_on(load(MINI2)).unwrap();
+            rt.block_on(unload(MINI2)).unwrap();
         }
         stop.store(true, Ordering::Relaxed);
         for h in handles {
             assert!(h.join().expect("search thread panicked") > 0);
         }
     });
-    // 100 swaps ending on MINI2 (i = 99).
-    assert_eq!(ids(Q), b);
-    assert!(seen_a.load(Ordering::Relaxed) + seen_b.load(Ordering::Relaxed) > 0);
+    assert_eq!(ids(Q), mini_alone);
+    assert!(seen_mini_alone.load(Ordering::Relaxed) + seen_both.load(Ordering::Relaxed) > 0);
+    unload_all_and_check(&rt, &[MINI]);
 }
 
-/// Many tasks load the same location at once: all succeed and the result is consistent.
+/// Many tasks load the same location at once: all succeed and it is loaded once.
 #[test]
-fn concurrent_loads_of_same_location_all_succeed() {
+fn concurrent_loads_of_same_location_all_succeed_and_load_it_once() {
     let _g = serial();
     let rt = runtime();
     rt.block_on(async {
-        load(MINI2).await.unwrap();
         let tasks: Vec<_> = (0..32).map(|_| tokio::spawn(load(MINI))).collect();
         for t in tasks {
             t.await.unwrap().unwrap();
         }
     });
-    assert_eq!(ids("hp:0000252")[0], "HP:0000252");
-    assert!(ids("mondo:").is_empty());
+    assert_eq!(ids("hp:0000252"), ["HP:0000252"]);
+    unload_all_and_check(&rt, &[MINI]);
 }
 
-/// Concurrent loads of two different locations: all succeed, and afterwards exactly one
-/// of the two ontologies is active ("last to finish wins").
+/// Concurrent loads of two different locations: all succeed and both are loaded once.
 #[test]
-fn concurrent_loads_of_different_locations_leave_one_ontology() {
+fn concurrent_loads_of_different_locations_load_both() {
     let _g = serial();
     let rt = runtime();
     rt.block_on(async {
@@ -133,19 +142,15 @@ fn concurrent_loads_of_different_locations_leave_one_ontology() {
             t.await.unwrap().unwrap();
         }
     });
-    let hp = ids("hp:0000252");
-    let mondo = ids("mondo:");
-    assert!(
-        (hp.first().map(String::as_str) == Some("HP:0000252") && mondo.is_empty())
-            || (hp.is_empty() && mondo == ["MONDO:0000001", "MONDO:0001149"]),
-        "inconsistent state: hp={hp:?} mondo={mondo:?}"
-    );
+    assert_eq!(ids("hp:0000252"), ["HP:0000252"]);
+    assert_eq!(ids("mondo:"), ["MONDO:0000001", "MONDO:0001149"]);
+    unload_all_and_check(&rt, &[MINI, MINI2]);
 }
 
-/// While a slow load (hp.obo) is in flight, searches keep answering from the previous
-/// ontology; once it completes they answer from the new one, and never go back.
+/// While a slow load (hp.obo) is in flight, searches keep answering from mini alone;
+/// once it completes they answer from both, and never go back.
 #[test]
-fn searches_during_slow_load_use_previous_ontology() {
+fn searches_during_slow_load_use_the_previous_set() {
     let _g = serial();
     let rt = runtime();
     rt.block_on(load(MINI)).unwrap();
@@ -160,11 +165,11 @@ fn searches_during_slow_load_use_previous_ontology() {
         if got_ids == old {
             assert!(
                 switched.is_none(),
-                "went back to the old ontology after the swap"
+                "went back to the old set after the load"
             );
             during += 1;
         } else {
-            // Must be the whole new ontology's answer (checked against the final answer
+            // Must be the whole new set's answer (checked against the final answer
             // below); HP:0005484 is in hp.obo but not in mini.obo.
             assert!(got_ids.contains(&"HP:0005484".to_string()), "{got_ids:?}");
             if let Some(prev) = &switched {
@@ -180,8 +185,9 @@ fn searches_during_slow_load_use_previous_ontology() {
     if let Some(seen) = switched {
         assert_eq!(
             seen, after,
-            "result seen mid-load differs from the final ontology"
+            "result seen mid-load differs from the final set"
         );
     }
-    println!("{during} searches answered from the old ontology during the load");
+    println!("{during} searches answered from the old set during the load");
+    unload_all_and_check(&rt, &[MINI, HP]);
 }
