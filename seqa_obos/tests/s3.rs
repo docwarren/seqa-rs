@@ -17,9 +17,12 @@
 //! Needs AWS credentials in the standard environment and `OBOS_TEST_S3_URL` set to the
 //! `s3://` URL of an HPO `.obo` file.
 
+mod common;
+
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
+use common::block_on;
 use seqa_obos::{Error, SearchOptions, Term, load, search};
 
 fn url() -> String {
@@ -34,14 +37,6 @@ fn serial() -> MutexGuard<'static, ()> {
     LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn block_on<F: std::future::Future>(f: F) -> F::Output {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-        .block_on(f)
-}
-
 fn ensure_loaded() {
     static LOADED: OnceLock<()> = OnceLock::new();
     let url = url();
@@ -54,7 +49,7 @@ fn ensure_loaded() {
 
 fn run(q: &str) -> Vec<Term> {
     ensure_loaded();
-    search(q, &SearchOptions::default()).unwrap()
+    block_on(search(q, &SearchOptions::default())).unwrap()
 }
 
 #[test]

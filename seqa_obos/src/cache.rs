@@ -15,9 +15,9 @@
 
 //! The process-wide cache of loaded ontologies.
 
-use std::sync::{LazyLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::LazyLock;
 
-use tokio::sync::Mutex;
+use tokio::sync::{RwLock, RwLockReadGuard};
 
 use crate::Error;
 use crate::index::Ontology;
@@ -33,11 +33,12 @@ pub(crate) struct LoadedOntology {
     pub(crate) ontology: Ontology,
 }
 
-/// Holds the loaded ontologies in load order. `load_lock` lets one load run at a time.
+/// Holds the loaded ontologies in load order. A load holds the write lock from its budget
+/// check until its ontology is added, so loads run one at a time and searches never see a
+/// partly loaded set.
 #[derive(Debug, Default)]
 pub(crate) struct OntologyCache {
     inner: RwLock<Vec<LoadedOntology>>,
-    load_lock: Mutex<()>,
 }
 
 /// The cache used by the public API.
@@ -48,58 +49,41 @@ impl OntologyCache {
         Self::default()
     }
 
-    fn loaded(&self) -> RwLockReadGuard<'_, Vec<LoadedOntology>> {
-        self.inner.read().unwrap_or_else(|e| e.into_inner())
+    async fn loaded(&self) -> RwLockReadGuard<'_, Vec<LoadedOntology>> {
+        self.inner.read().await
     }
 
     /// The loaded ontologies, read-locked until the guard is dropped, or `NotLoaded` if
     /// there are none.
-    pub(crate) fn require_loaded(&self) -> Result<RwLockReadGuard<'_, Vec<LoadedOntology>>, Error> {
-        let loaded = self.loaded();
+    pub(crate) async fn require_loaded(
+        &self,
+    ) -> Result<RwLockReadGuard<'_, Vec<LoadedOntology>>, Error> {
+        let loaded = self.loaded().await;
         if loaded.is_empty() {
             return Err(Error::NotLoaded);
         }
         Ok(loaded)
     }
 
-    fn loaded_for_update(&self) -> RwLockWriteGuard<'_, Vec<LoadedOntology>> {
-        self.inner.write().unwrap_or_else(|e| e.into_inner())
-    }
-
-    fn is_loaded(&self, key: &str) -> bool {
-        let loaded = self.loaded();
-        loaded.iter().any(|entry| entry.key == key)
-    }
-
-    fn loaded_bytes(&self) -> u64 {
-        let loaded = self.loaded();
-        loaded.iter().map(|entry| entry.size).sum()
-    }
-
-    fn add(&self, entry: LoadedOntology) {
-        let mut loaded = self.loaded_for_update();
-        loaded.push(entry);
-    }
-
     /// Normalises `location` and, unless it is already loaded, fetches it from its object
-    /// store and adds it. Loads run one at a time, and an object that would take the
-    /// loaded total over the limit is rejected before download. On failure the loaded set
-    /// is unchanged.
+    /// store and adds it. Loads run one at a time, and searches and unloads wait for a
+    /// running load. An object that would take the loaded total over the limit is rejected
+    /// before download. On failure the loaded set is unchanged.
     pub(crate) async fn load(&self, location: &str) -> Result<(), Error> {
-        let _one_load_at_a_time = self.load_lock.lock().await;
         let url = location::normalise(location)?;
         let key = url.to_string();
-        if self.is_loaded(&key) {
+        let mut loaded = self.inner.write().await;
+        if is_loaded(&loaded, &key) {
             return Ok(());
         }
         let (store, path) = location::open(&url)?;
         let size = object_size(store.as_ref(), &path, &key, MAX_OBO_BYTES).await?;
-        let loaded_bytes = self.loaded_bytes();
-        check_budget(&key, loaded_bytes, size)?;
+        let bytes_loaded = loaded_bytes(&loaded);
+        check_budget(&key, bytes_loaded, size)?;
         let (ontology, fetched_size) =
             fetch_ontology(store.as_ref(), &path, &key, MAX_OBO_BYTES).await?;
-        check_budget(&key, loaded_bytes, fetched_size)?;
-        self.add(LoadedOntology {
+        check_budget(&key, bytes_loaded, fetched_size)?;
+        loaded.push(LoadedOntology {
             key,
             size: fetched_size,
             ontology,
@@ -108,13 +92,21 @@ impl OntologyCache {
     }
 
     /// Normalises `location` and removes its ontology if it is loaded.
-    pub(crate) fn unload(&self, location: &str) -> Result<(), Error> {
+    pub(crate) async fn unload(&self, location: &str) -> Result<(), Error> {
         let url = location::normalise(location)?;
         let key = url.to_string();
-        let mut loaded = self.loaded_for_update();
+        let mut loaded = self.inner.write().await;
         loaded.retain(|entry| entry.key != key);
         Ok(())
     }
+}
+
+fn is_loaded(loaded: &[LoadedOntology], key: &str) -> bool {
+    loaded.iter().any(|entry| entry.key == key)
+}
+
+fn loaded_bytes(loaded: &[LoadedOntology]) -> u64 {
+    loaded.iter().map(|entry| entry.size).sum()
 }
 
 /// Rejects an object of `size` bytes with `OverBudget` if it would take the
@@ -138,8 +130,8 @@ mod tests {
     const MINI: &str = "./tests/fixtures/mini.obo";
     const MINI2: &str = "tests/fixtures/mini2.obo";
 
-    fn keys(cache: &OntologyCache) -> Vec<String> {
-        let loaded = cache.loaded();
+    async fn keys(cache: &OntologyCache) -> Vec<String> {
+        let loaded = cache.loaded().await;
         loaded.iter().map(|entry| entry.key.clone()).collect()
     }
 
@@ -147,8 +139,8 @@ mod tests {
         entry.ontology.terms.iter().any(|t| t.term.id == id)
     }
 
-    fn has(cache: &OntologyCache, id: &str) -> bool {
-        let loaded = cache.loaded();
+    async fn has(cache: &OntologyCache, id: &str) -> bool {
+        let loaded = cache.loaded().await;
         loaded.iter().any(|entry| ontology_has(entry, id))
     }
 
@@ -158,15 +150,15 @@ mod tests {
         url::Url::from_file_path(path).unwrap().to_string()
     }
 
-    fn assert_only_mini_loaded(cache: &OntologyCache) {
-        let loaded_keys = keys(cache);
+    async fn assert_only_mini_loaded(cache: &OntologyCache) {
+        let loaded_keys = keys(cache).await;
         let mini_url = file_url("tests/fixtures/mini.obo");
         assert_eq!(loaded_keys, [mini_url]);
     }
 
-    #[test]
-    fn empty_cache_has_nothing_loaded() {
-        assert!(OntologyCache::new().loaded().is_empty());
+    #[tokio::test]
+    async fn empty_cache_has_nothing_loaded() {
+        assert!(OntologyCache::new().loaded().await.is_empty());
     }
 
     #[tokio::test]
@@ -174,7 +166,7 @@ mod tests {
         let cache = OntologyCache::new();
         cache.load(MINI).await.unwrap();
         cache.load(MINI).await.unwrap();
-        assert_only_mini_loaded(&cache);
+        assert_only_mini_loaded(&cache).await;
     }
 
     #[tokio::test]
@@ -183,7 +175,7 @@ mod tests {
         let absolute = file_url("tests/fixtures/mini.obo");
         cache.load(MINI).await.unwrap();
         cache.load(&absolute).await.unwrap();
-        let loaded_keys = keys(&cache);
+        let loaded_keys = keys(&cache).await;
         assert_eq!(loaded_keys, [absolute]);
     }
 
@@ -192,7 +184,7 @@ mod tests {
         let cache = OntologyCache::new();
         cache.load(MINI).await.unwrap();
         let expected = std::fs::metadata(MINI).unwrap().len();
-        let recorded = cache.loaded()[0].size;
+        let recorded = cache.loaded().await[0].size;
         assert_eq!(recorded, expected);
     }
 
@@ -201,12 +193,12 @@ mod tests {
         let cache = OntologyCache::new();
         cache.load(MINI).await.unwrap();
         cache.load(MINI2).await.unwrap();
-        let loaded_keys = keys(&cache);
+        let loaded_keys = keys(&cache).await;
         let mini_url = file_url("tests/fixtures/mini.obo");
         let mini2_url = file_url("tests/fixtures/mini2.obo");
         assert_eq!(loaded_keys, [mini_url, mini2_url]);
-        assert!(has(&cache, "HP:0000252"));
-        assert!(has(&cache, "MONDO:0001149"));
+        assert!(has(&cache, "HP:0000252").await);
+        assert!(has(&cache, "MONDO:0001149").await);
     }
 
     const MEGABYTE: u64 = 1_048_576;
@@ -244,7 +236,7 @@ mod tests {
         let (first, second) = tokio::join!(cache.load(MINI), cache.load(MINI));
         first.unwrap();
         second.unwrap();
-        assert_only_mini_loaded(&cache);
+        assert_only_mini_loaded(&cache).await;
     }
 
     #[tokio::test]
@@ -252,10 +244,10 @@ mod tests {
         let cache = OntologyCache::new();
         cache.load(MINI).await.unwrap();
         cache.load(MINI2).await.unwrap();
-        cache.unload(MINI2).unwrap();
-        assert_only_mini_loaded(&cache);
-        assert!(has(&cache, "HP:0000252"));
-        assert!(!has(&cache, "MONDO:0001149"));
+        cache.unload(MINI2).await.unwrap();
+        assert_only_mini_loaded(&cache).await;
+        assert!(has(&cache, "HP:0000252").await);
+        assert!(!has(&cache, "MONDO:0001149").await);
     }
 
     #[tokio::test]
@@ -263,9 +255,9 @@ mod tests {
         let cache = OntologyCache::new();
         cache.load(MINI).await.unwrap();
         cache.load(MINI2).await.unwrap();
-        cache.unload(MINI).unwrap();
+        cache.unload(MINI).await.unwrap();
         let mini2_size = std::fs::metadata(MINI2).unwrap().len();
-        let loaded_bytes = cache.loaded_bytes();
+        let loaded_bytes = loaded_bytes(&cache.loaded().await);
         assert_eq!(loaded_bytes, mini2_size);
     }
 
@@ -273,13 +265,13 @@ mod tests {
     async fn unloading_a_location_that_is_not_loaded_is_ok() {
         let cache = OntologyCache::new();
         cache.load(MINI).await.unwrap();
-        cache.unload(MINI2).unwrap();
-        assert_only_mini_loaded(&cache);
+        cache.unload(MINI2).await.unwrap();
+        assert_only_mini_loaded(&cache).await;
     }
 
-    #[test]
-    fn unloading_an_invalid_location_is_invalid_location() {
-        let err = OntologyCache::new().unload("").unwrap_err();
+    #[tokio::test]
+    async fn unloading_an_invalid_location_is_invalid_location() {
+        let err = OntologyCache::new().unload("").await.unwrap_err();
         assert!(matches!(err, Error::InvalidLocation(_)), "{err:?}");
     }
 
@@ -288,8 +280,8 @@ mod tests {
         let cache = OntologyCache::new();
         cache.load(MINI).await.unwrap();
         let absolute = file_url("tests/fixtures/mini.obo");
-        cache.unload(&absolute).unwrap();
-        assert!(cache.loaded().is_empty());
+        cache.unload(&absolute).await.unwrap();
+        assert!(cache.loaded().await.is_empty());
     }
 
     #[tokio::test]
@@ -303,7 +295,7 @@ mod tests {
         assert!(matches!(err, Error::NotFound(_)), "{err:?}");
         let err = cache.load("ftp://h/x.obo").await.unwrap_err();
         assert!(matches!(err, Error::InvalidLocation(_)), "{err:?}");
-        assert_only_mini_loaded(&cache);
-        assert!(has(&cache, "HP:0000252"));
+        assert_only_mini_loaded(&cache).await;
+        assert!(has(&cache, "HP:0000252").await);
     }
 }

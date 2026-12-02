@@ -1,0 +1,18 @@
+format-version: 1.2
+ontology: mondo
+
+[Term]
+id: MONDO:0001149
+name: microcephaly disorder
+
+[Term]
+id: HP:0000252
+name: Microcephaly
+
+[Term]
+id: UBERON:0000948
+name: heart
+
+[Term]
+id: http://purl.obolibrary.org/obo/NCBITaxon_9606
+name: Homo sapiens

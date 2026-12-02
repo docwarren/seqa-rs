@@ -17,24 +17,26 @@
 
 use seqa_obos::{Error, SearchOptions, search};
 
-#[test]
-fn search_before_load_is_not_loaded() {
-    let err = search("microceph", &SearchOptions::default()).unwrap_err();
+#[tokio::test]
+async fn search_before_load_is_not_loaded() {
+    let err = search("microceph", &SearchOptions::default())
+        .await
+        .unwrap_err();
     assert!(matches!(err, Error::NotLoaded), "{err:?}");
 }
 
-#[test]
-fn short_query_before_load_is_not_loaded() {
-    let err = search("hp", &SearchOptions::default()).unwrap_err();
+#[tokio::test]
+async fn short_query_before_load_is_not_loaded() {
+    let err = search("hp", &SearchOptions::default()).await.unwrap_err();
     assert!(matches!(err, Error::NotLoaded), "{err:?}");
 }
 
-#[test]
-fn zero_limit_is_checked_before_not_loaded() {
+#[tokio::test]
+async fn zero_limit_is_checked_before_not_loaded() {
     let opts = SearchOptions {
         limit: 0,
         ..Default::default()
     };
-    let err = search("microceph", &opts).unwrap_err();
+    let err = search("microceph", &opts).await.unwrap_err();
     assert!(matches!(err, Error::InvalidArgument(_)), "{err:?}");
 }

@@ -21,8 +21,8 @@ mod search_file;
 mod search_ontology;
 mod supported_formats;
 
-use serde_json::Value;
 use seqa_core::api::search_error::SearchError;
+use serde_json::Value;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -75,7 +75,10 @@ impl ToolContext {
     pub(crate) fn check_local_path(&self, uri: &str) -> Result<(), SearchError> {
         let is_local = is_local_uri(uri) || is_windows_drive_path(uri);
         if !self.allow_local_paths && is_local {
-            return Err(SearchError::InvalidOptions(format!("Local Paths not allowed: {}", uri)));
+            return Err(SearchError::InvalidOptions(format!(
+                "Local Paths not allowed: {}",
+                uri
+            )));
         }
         Ok(())
     }
@@ -206,7 +209,10 @@ pub(crate) mod tests {
     fn windows_drive_paths_are_rejected_when_disallowed() {
         let (context, _event_receiver) = test_context(20, false);
         let error = context.check_local_path("C:\\data").unwrap_err();
-        assert_eq!(error.to_string(), "Invalid options: Local Paths not allowed: C:\\data");
+        assert_eq!(
+            error.to_string(),
+            "Invalid options: Local Paths not allowed: C:\\data"
+        );
     }
 
     #[test]

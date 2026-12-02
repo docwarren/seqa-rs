@@ -50,8 +50,19 @@ pub async fn unload_all(locations: &[&str]) {
     }
 }
 
+/// Runs `future` to completion on a fresh single-threaded runtime, for sync tests.
+pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(future)
+}
+
 /// Asserts that no ontology is loaded.
-pub fn assert_nothing_loaded() {
-    let err = search("microcephaly", &SearchOptions::default()).unwrap_err();
+pub async fn assert_nothing_loaded() {
+    let err = search("microcephaly", &SearchOptions::default())
+        .await
+        .unwrap_err();
     assert!(matches!(err, Error::NotLoaded), "{err:?}");
 }

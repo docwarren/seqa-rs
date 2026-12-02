@@ -75,7 +75,9 @@ async fn http_load_and_missing_path() {
 
     let mini = format!("{base}/mini.obo");
     load(&mini).await.unwrap();
-    let r = search("microcephaly", &SearchOptions::default()).unwrap();
+    let r = search("microcephaly", &SearchOptions::default())
+        .await
+        .unwrap();
     assert_eq!(r[0].id, "HP:0000252");
     assert_eq!(r[0].source, mini);
     unload(&mini).await.unwrap();

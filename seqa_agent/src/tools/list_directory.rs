@@ -23,9 +23,7 @@ use serde_json::{Value, json};
 use thiserror::Error;
 use url::Url;
 
-use super::{
-    ToolContext, is_windows_drive_path, model_visible_error, serialize_items,
-};
+use super::{ToolContext, is_windows_drive_path, model_visible_error, serialize_items};
 use crate::summary::item_summary;
 
 #[derive(Debug, Error)]
@@ -198,7 +196,9 @@ mod tests {
             .await
             .unwrap_err();
         assert!(
-            error.to_string().starts_with("Invalid options: Local Paths not allowed"),
+            error
+                .to_string()
+                .starts_with("Invalid options: Local Paths not allowed"),
             "{error}"
         );
         assert!(event_receiver.try_recv().is_err());

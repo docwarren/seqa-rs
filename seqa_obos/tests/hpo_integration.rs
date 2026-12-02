@@ -28,6 +28,7 @@ mod common;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+use common::block_on;
 use seqa_obos::{SearchOptions, Term, search};
 use serde_json::Value as Json;
 
@@ -46,14 +47,11 @@ fn ensure_loaded() {
 
 fn lib(q: &str, include_synonyms: bool, limit: usize) -> Vec<Term> {
     ensure_loaded();
-    search(
-        q,
-        &SearchOptions {
-            include_synonyms,
-            limit,
-        },
-    )
-    .unwrap()
+    let options = SearchOptions {
+        include_synonyms,
+        limit,
+    };
+    block_on(search(q, &options)).unwrap()
 }
 
 fn lib_ids(q: &str, include_synonyms: bool, limit: usize) -> Vec<String> {
@@ -299,7 +297,7 @@ fn default_and_custom_limits_take_the_top_of_the_ranking() {
     let all = lib_ids("abn", true, usize::MAX);
     assert!(all.len() > 250, "only {} results for abn", all.len());
     ensure_loaded();
-    let default: Vec<String> = search("abn", &SearchOptions::default())
+    let default: Vec<String> = block_on(search("abn", &SearchOptions::default()))
         .unwrap()
         .into_iter()
         .map(|t| t.id)

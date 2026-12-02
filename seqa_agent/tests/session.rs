@@ -136,7 +136,10 @@ fn event_tools(events: &[ToolResultEvent]) -> Vec<&str> {
 }
 
 fn event_result_ids(events: &[ToolResultEvent]) -> Vec<&str> {
-    events.iter().map(|event| event.result_id.as_str()).collect()
+    events
+        .iter()
+        .map(|event| event.result_id.as_str())
+        .collect()
 }
 
 fn summary_result_ids(summaries: &[Value]) -> Vec<&str> {
@@ -156,11 +159,17 @@ fn item_lines(event: &ToolResultEvent, kind: &str) -> Vec<String> {
 }
 
 fn search_file_call(path: &str, coordinates: &[&str]) -> (&'static str, Value) {
-    ("search_file", json!({ "path": path, "coordinates": coordinates }))
+    (
+        "search_file",
+        json!({ "path": path, "coordinates": coordinates }),
+    )
 }
 
 fn cytobands_call() -> (&'static str, Value) {
-    ("cytobands", json!({ "genome": "hg38", "chromosome": "chr17" }))
+    (
+        "cytobands",
+        json!({ "genome": "hg38", "chromosome": "chr17" }),
+    )
 }
 
 fn list_directory_call(uri: &str) -> (&'static str, Value) {
@@ -198,7 +207,10 @@ fn recording_tool(name: &str, calls: Arc<Mutex<Vec<Value>>>) -> DynamicTool {
 
 #[tokio::test]
 async fn two_tool_calls_send_two_events_in_call_order_with_matching_ids() {
-    let calls = [search_file_call(VCF_PATH, &["chr1:30000-50000"]), cytobands_call()];
+    let calls = [
+        search_file_call(VCF_PATH, &["chr1:30000-50000"]),
+        cytobands_call(),
+    ];
     let fake_ollama = FakeOllama::start(tool_turn_then_reply(&calls));
     let (mut session, mut event_receiver) = start_session(fake_config(&fake_ollama));
 
@@ -222,7 +234,10 @@ async fn item_summaries_are_capped_at_the_summary_limit() {
         list_directory_call(MOCK_DATA_DIRECTORY),
         ("supported_formats", json!({})),
         ("search_ontology", json!({ "query": "microceph" })),
-        ("gene_coordinates", json!({ "genome": "hg38", "source": "refseq" })),
+        (
+            "gene_coordinates",
+            json!({ "genome": "hg38", "source": "refseq" }),
+        ),
     ];
     let fake_ollama = FakeOllama::start(tool_turn_then_reply(&calls));
     let mut config = fake_config(&fake_ollama);
@@ -238,7 +253,11 @@ async fn item_summaries_are_capped_at_the_summary_limit() {
     for (summary, event) in summaries[..3].iter().zip(&events) {
         assert_eq!(sorted_keys(summary), ITEM_KEYS, "{summary}");
         assert_eq!(summary["total"], event.items.len(), "{summary}");
-        assert_eq!(summary["items"].as_array().unwrap(), &event.items[..2], "{summary}");
+        assert_eq!(
+            summary["items"].as_array().unwrap(),
+            &event.items[..2],
+            "{summary}"
+        );
         assert_eq!(summary["omitted"], event.items.len() - 2, "{summary}");
     }
     assert_eq!(sorted_keys(&summaries[3]), COUNT_KEYS);
@@ -304,9 +323,17 @@ async fn disallowed_local_paths_are_rejected_through_the_session() {
     let requests = fake_ollama.requests();
     let contents = tool_message_contents(&requests[1]);
     assert_eq!(contents.len(), 2);
-    assert!(contents[0].contains("Invalid options: Local Paths not allowed"), "{}", contents[0]);
+    assert!(
+        contents[0].contains("Invalid options: Local Paths not allowed"),
+        "{}",
+        contents[0]
+    );
     assert!(contents[0].contains(VCF_PATH), "{}", contents[0]);
-    assert!(contents[1].contains("Invalid options: Local Paths not allowed"), "{}", contents[1]);
+    assert!(
+        contents[1].contains("Invalid options: Local Paths not allowed"),
+        "{}",
+        contents[1]
+    );
 }
 
 #[tokio::test]
@@ -373,7 +400,10 @@ async fn configured_model_and_preamble_are_sent() {
     assert_eq!(requests[0]["model"], "qwen3:8b");
     let system_messages = messages_with_role(&requests[0], "system");
     assert_eq!(system_messages.len(), 1);
-    assert_eq!(message_content(system_messages[0]), "You are a test preamble.");
+    assert_eq!(
+        message_content(system_messages[0]),
+        "You are a test preamble."
+    );
 }
 
 #[tokio::test]
@@ -385,7 +415,10 @@ async fn follow_up_includes_the_earlier_turn() {
     session.chat(SECOND_QUESTION).await.unwrap();
 
     let requests = fake_ollama.requests();
-    assert_eq!(user_questions(&requests[1]), [FIRST_QUESTION, SECOND_QUESTION]);
+    assert_eq!(
+        user_questions(&requests[1]),
+        [FIRST_QUESTION, SECOND_QUESTION]
+    );
     assert_eq!(assistant_texts(&requests[1]), [FIRST_REPLY]);
 }
 
@@ -405,7 +438,11 @@ async fn reset_sends_no_earlier_turns() {
 
 #[tokio::test]
 async fn server_error_returns_an_error_and_leaves_history_unchanged() {
-    let responses = vec![reply(FIRST_REPLY), server_error(), reply("chr1 has 63 bands.")];
+    let responses = vec![
+        reply(FIRST_REPLY),
+        server_error(),
+        reply("chr1 has 63 bands."),
+    ];
     let fake_ollama = FakeOllama::start(responses);
     let (mut session, _event_receiver) = start_session(fake_config(&fake_ollama));
 
@@ -416,7 +453,10 @@ async fn server_error_returns_an_error_and_leaves_history_unchanged() {
     assert!(matches!(failed, Err(AgentError::Chat(_))), "{failed:?}");
     let requests = fake_ollama.requests();
     assert_eq!(requests.len(), 3);
-    assert_eq!(user_questions(&requests[2]), [FIRST_QUESTION, THIRD_QUESTION]);
+    assert_eq!(
+        user_questions(&requests[2]),
+        [FIRST_QUESTION, THIRD_QUESTION]
+    );
     assert_eq!(assistant_texts(&requests[2]), [FIRST_REPLY]);
 }
 
@@ -438,15 +478,16 @@ async fn failure_after_a_tool_call_leaves_history_unchanged() {
     assert!(matches!(failed, Err(AgentError::Chat(_))), "{failed:?}");
     let requests = fake_ollama.requests();
     assert_eq!(requests.len(), 4);
-    assert_eq!(user_questions(&requests[3]), [FIRST_QUESTION, THIRD_QUESTION]);
+    assert_eq!(
+        user_questions(&requests[3]),
+        [FIRST_QUESTION, THIRD_QUESTION]
+    );
     assert!(tool_message_contents(&requests[3]).is_empty());
 }
 
 #[tokio::test]
 async fn endless_tool_calls_stop_at_the_turn_limit() {
-    let responses: Vec<FakeResponse> = (0..20)
-        .map(|_| tool_calls(&[cytobands_call()]))
-        .collect();
+    let responses: Vec<FakeResponse> = (0..20).map(|_| tool_calls(&[cytobands_call()])).collect();
     let fake_ollama = FakeOllama::start(responses);
     let (mut session, _event_receiver) = start_session(fake_config(&fake_ollama));
 

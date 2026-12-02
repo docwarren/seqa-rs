@@ -1,0 +1,10 @@
+format-version: 1.2
+ontology: example
+
+[Term]
+id: HP:0001658
+name: Myocardial infarction
+
+[Term]
+id: HP:0006690
+name: Myocardial calcification
