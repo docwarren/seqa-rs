@@ -44,8 +44,8 @@ fn runtime() -> tokio::runtime::Runtime {
         .unwrap()
 }
 
-fn ids(q: &str) -> Vec<String> {
-    search(q, &SearchOptions::default())
+fn ids(rt: &tokio::runtime::Runtime, q: &str) -> Vec<String> {
+    rt.block_on(search(q, &SearchOptions::default()))
         .unwrap()
         .into_iter()
         .map(|t| t.id)
@@ -54,7 +54,7 @@ fn ids(q: &str) -> Vec<String> {
 
 fn unload_all_and_check(rt: &tokio::runtime::Runtime, locations: &[&str]) {
     rt.block_on(unload_all(locations));
-    assert_nothing_loaded();
+    rt.block_on(assert_nothing_loaded());
 }
 
 /// Many threads search while the main thread keeps loading and unloading mini2 with mini
@@ -67,9 +67,9 @@ fn searches_during_load_and_unload_see_one_whole_set() {
     const Q: &str = "microcephaly";
 
     rt.block_on(load(MINI)).unwrap();
-    let mini_alone = ids(Q);
+    let mini_alone = ids(&rt, Q);
     rt.block_on(load(MINI2)).unwrap();
-    let both = ids(Q);
+    let both = ids(&rt, Q);
     rt.block_on(unload(MINI2)).unwrap();
     assert!(
         mini_alone.len() > 1 && mini_alone.iter().all(|i| i.starts_with("HP:")),
@@ -87,7 +87,7 @@ fn searches_during_load_and_unload_see_one_whole_set() {
             handles.push(s.spawn(|| {
                 let mut n = 0usize;
                 while !stop.load(Ordering::Relaxed) || n == 0 {
-                    let got = ids(Q);
+                    let got = ids(&rt, Q);
                     if got == mini_alone {
                         seen_mini_alone.fetch_add(1, Ordering::Relaxed);
                     } else if got == both {
@@ -109,7 +109,7 @@ fn searches_during_load_and_unload_see_one_whole_set() {
             assert!(h.join().expect("search thread panicked") > 0);
         }
     });
-    assert_eq!(ids(Q), mini_alone);
+    assert_eq!(ids(&rt, Q), mini_alone);
     assert!(seen_mini_alone.load(Ordering::Relaxed) + seen_both.load(Ordering::Relaxed) > 0);
     unload_all_and_check(&rt, &[MINI]);
 }
@@ -125,7 +125,7 @@ fn concurrent_loads_of_same_location_all_succeed_and_load_it_once() {
             t.await.unwrap().unwrap();
         }
     });
-    assert_eq!(ids("hp:0000252"), ["HP:0000252"]);
+    assert_eq!(ids(&rt, "hp:0000252"), ["HP:0000252"]);
     unload_all_and_check(&rt, &[MINI]);
 }
 
@@ -142,25 +142,28 @@ fn concurrent_loads_of_different_locations_load_both() {
             t.await.unwrap().unwrap();
         }
     });
-    assert_eq!(ids("hp:0000252"), ["HP:0000252"]);
-    assert_eq!(ids("mondo:"), ["MONDO:0000001", "MONDO:0001149"]);
+    assert_eq!(ids(&rt, "hp:0000252"), ["HP:0000252"]);
+    assert_eq!(ids(&rt, "mondo:"), ["MONDO:0000001", "MONDO:0001149"]);
     unload_all_and_check(&rt, &[MINI, MINI2]);
 }
 
-/// While a slow load (hp.obo) is in flight, searches keep answering from mini alone;
-/// once it completes they answer from both, and never go back.
+/// While a slow load (hp.obo) is in flight, a search answers from mini alone if it ran
+/// before the load took the lock, and otherwise waits and answers from both. Once it has
+/// answered from both, it never goes back.
 #[test]
 fn searches_during_slow_load_use_the_previous_set() {
     let _g = serial();
     let rt = runtime();
     rt.block_on(load(MINI)).unwrap();
-    let old = ids("microcephaly");
+    let old = ids(&rt, "microcephaly");
 
     let handle = rt.spawn(load(HP));
     let mut switched: Option<Vec<String>> = None;
     let mut during = 0usize;
     while !handle.is_finished() {
-        let got = search("microcephaly", &SearchOptions::default()).unwrap();
+        let got = rt
+            .block_on(search("microcephaly", &SearchOptions::default()))
+            .unwrap();
         let got_ids: Vec<String> = got.iter().map(|t| t.id.clone()).collect();
         if got_ids == old {
             assert!(
@@ -179,7 +182,7 @@ fn searches_during_slow_load_use_the_previous_set() {
         }
     }
     rt.block_on(handle).unwrap().unwrap();
-    let after = ids("microcephaly");
+    let after = ids(&rt, "microcephaly");
     assert_eq!(after[0], "HP:0000252");
     assert_ne!(after, old);
     if let Some(seen) = switched {
@@ -188,6 +191,6 @@ fn searches_during_slow_load_use_the_previous_set() {
             "result seen mid-load differs from the final set"
         );
     }
-    println!("{during} searches answered from the old set during the load");
+    println!("{during} searches answered from the old set before the load took the lock");
     unload_all_and_check(&rt, &[MINI, HP]);
 }

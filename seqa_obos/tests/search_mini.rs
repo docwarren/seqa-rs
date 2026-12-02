@@ -34,7 +34,7 @@ async fn serial() -> MutexGuard<'static, ()> {
 
 async fn ids(q: &str) -> Vec<String> {
     load(MINI).await.unwrap();
-    let results = search(q, &SearchOptions::default()).unwrap();
+    let results = search(q, &SearchOptions::default()).await.unwrap();
     unload(MINI).await.unwrap();
     results.into_iter().map(|t| t.id).collect()
 }
@@ -69,7 +69,9 @@ async fn progressive_micr() {
 async fn id_search_returns_full_entry() {
     let _g = serial().await;
     load(MINI).await.unwrap();
-    let r = search("hp:0000252", &SearchOptions::default()).unwrap();
+    let r = search("hp:0000252", &SearchOptions::default())
+        .await
+        .unwrap();
     unload(MINI).await.unwrap();
     let t = &r[0];
     let mini_url = common::fixture_url("mini.obo");
@@ -104,7 +106,9 @@ async fn id_search_returns_full_entry() {
 async fn obo_text_search() {
     let _g = serial().await;
     load(MINI).await.unwrap();
-    let text = search_obo_text("hp:0000252", &SearchOptions::default()).unwrap();
+    let text = search_obo_text("hp:0000252", &SearchOptions::default())
+        .await
+        .unwrap();
     unload(MINI).await.unwrap();
     assert!(text[0].starts_with("[Term]\nid: HP:0000252\nname: Microcephaly\n"));
 }

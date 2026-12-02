@@ -79,11 +79,12 @@ impl Tool for SearchOntology {
         arguments: Self::Args,
     ) -> Result<Self::Output, Self::Error> {
         let options = search_options(arguments.limit);
-        let terms =
-            search(&arguments.query, &options).map_err(|source| SearchOntologyError::Search {
+        let terms = search(&arguments.query, &options).await.map_err(|source| {
+            SearchOntologyError::Search {
                 query: arguments.query.clone(),
                 source,
-            })?;
+            }
+        })?;
         let items = serialize_items(&terms).map_err(|source| SearchOntologyError::Serialize {
             query: arguments.query.clone(),
             source,

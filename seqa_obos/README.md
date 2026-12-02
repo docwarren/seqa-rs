@@ -10,7 +10,7 @@ async fn main() -> Result<(), seqa_obos::Error> {
     seqa_obos::load("s3://my-bucket/hp.obo").await?;
     seqa_obos::load("s3://my-bucket/mondo.obo").await?;
 
-    let results = seqa_obos::search("microceph", &seqa_obos::SearchOptions::default())?;
+    let results = seqa_obos::search("microceph", &seqa_obos::SearchOptions::default()).await?;
     for term in &results {
         println!("{} {} ({})", term.id, term.name, term.source);
     }
@@ -23,9 +23,9 @@ async fn main() -> Result<(), seqa_obos::Error> {
 }
 ```
 
-- `load(location)` is async and must be awaited inside a Tokio runtime (as `#[tokio::main]` provides). It fetches, parses and indexes the file, and adds it to the ontologies already loaded. Loading a location that is already loaded does nothing. If a load fails, the loaded ontologies are unchanged. Loads run one at a time. The loaded files may total at most 500 MB (see below).
+- `load(location)` is async and must be awaited inside a Tokio runtime (as `#[tokio::main]` provides). It fetches, parses and indexes the file, and adds it to the ontologies already loaded. Loading a location that is already loaded does nothing. If a load fails, the loaded ontologies are unchanged. Loads run one at a time, and searches and unloads wait for a running load, so a search never sees a partly loaded set. The loaded files may total at most 500 MB (see below).
 - `unload(location)` removes a loaded ontology and frees its memory and its share of the 500 MB. Unloading a location that isn't loaded does nothing.
-- `search(query, &options)` is synchronous and runs on the in-memory indexes of every loaded ontology, returning one ranked list. It returns `Vec<Term>`, where each `Term` is the full `[Term]` entry (ID, name, alt IDs, definition, synonyms, xrefs, `is_a` and every other clause, with qualifiers and trailing comments), plus `source`, the normalised location of the ontology it came from. A term with the same ID in two ontologies is listed once for each.
+- `search(query, &options)` is async and runs on the in-memory indexes of every loaded ontology, returning one ranked list. It returns `Vec<Term>`, where each `Term` is the full `[Term]` entry (ID, name, alt IDs, definition, synonyms, xrefs, `is_a` and every other clause, with qualifiers and trailing comments), plus `source`, the normalised location of the ontology it came from. A term with the same ID in two ontologies is listed once for each.
 - `SearchOptions::default()` matches synonyms and returns at most 100 results. A `limit` of 0 is an error.
 - `is_query_too_short(query)` tells you whether a query will be ignored (see below). `search` returns an empty list for such queries, so it is safe to call on every keystroke.
 - `Error`, `Term` and the clause structs are `#[non_exhaustive]`, so new variants and fields can be added without a breaking change. Match on `Error` with a `_` arm.
@@ -117,7 +117,7 @@ Exit codes: 0 on success (including no matches), 1 if loading or searching fails
 
 ## What is matched
 
-Only named, non-obsolete `[Term]` frames are searched. Matching ignores case.
+Only named, non-obsolete `[Term]` frames are searched, and only a file's own terms: those whose ID prefix (the text before the first `:`) matches the header's `ontology:` value, ignoring case and a trailing `.obo`. `ontology: mondo` keeps `MONDO:` terms and `ontology: hp.obo` keeps `HP:` terms, so stubs imported from other ontologies, and terms with URL IDs, are skipped. If the header has no `ontology:` value, or no term ID matches it, every term is searched. Matching ignores case.
 
 - **ID and alt ID:** the whole query, trimmed, matches when it is a prefix of the term's `id` or one of its `alt_id`s. `hp:000025` matches HP:0000250 to HP:0000259; `0000252` does not match HP:0000252.
 - **Name:** the query and the name are split into words at every non-alphanumeric character. The name matches when every query word is the start of some word in the name, in any order. `progressive micr` matches "Progressive microcephaly" and "Microcephaly, progressive".

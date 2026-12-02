@@ -104,12 +104,12 @@ async fn search(
 ) -> Result<String, Box<dyn std::error::Error>> {
     seqa_obos::load(location).await?;
     if json {
-        let results = seqa_obos::search(query, options)?;
+        let results = seqa_obos::search(query, options).await?;
         let mut s = serde_json::to_string(&results)?;
         s.push('\n');
         return Ok(s);
     }
-    let stanzas = seqa_obos::search_obo_text(query, options)?;
+    let stanzas = seqa_obos::search_obo_text(query, options).await?;
     if stanzas.is_empty() {
         return Ok(String::new());
     }

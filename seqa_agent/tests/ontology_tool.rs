@@ -67,7 +67,8 @@ async fn search_ontology_returns_ranked_terms_from_both_ontologies_with_their_so
             ("MONDO:0001149".to_string(), mini2_url)
         ]
     );
-    let after_unload = seqa_obos::search("microcephaly", &seqa_obos::SearchOptions::default());
+    let after_unload =
+        seqa_obos::search("microcephaly", &seqa_obos::SearchOptions::default()).await;
     assert!(
         matches!(after_unload, Err(seqa_obos::Error::NotLoaded)),
         "{after_unload:?}"

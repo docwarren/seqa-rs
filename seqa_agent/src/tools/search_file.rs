@@ -224,7 +224,10 @@ mod tests {
         let tool = SearchFile { context };
         let arguments = search_arguments(VCF_PATH, &["chrZ:1-100"]);
         let error = call_tool(&tool, arguments).await.unwrap_err();
-        assert!(error.to_string().contains("Invalid chromosome: chrZ"), "{error}");
+        assert!(
+            error.to_string().contains("Invalid chromosome: chrZ"),
+            "{error}"
+        );
     }
 
     #[tokio::test]
@@ -246,7 +249,9 @@ mod tests {
         let arguments = search_arguments(VCF_PATH, &["chr1:30000-50000"]);
         let error = call_tool(&tool, arguments).await.unwrap_err();
         assert!(
-            error.to_string().starts_with("Invalid options: Local Paths not allowed"),
+            error
+                .to_string()
+                .starts_with("Invalid options: Local Paths not allowed"),
             "{error}"
         );
         assert!(event_receiver.try_recv().is_err());

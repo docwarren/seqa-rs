@@ -99,8 +99,9 @@ async fn refused_url() -> String {
     format!("http://{addr}/x.obo")
 }
 
-fn ids(q: &str) -> Vec<String> {
+async fn ids(q: &str) -> Vec<String> {
     search(q, &SearchOptions::default())
+        .await
         .unwrap()
         .into_iter()
         .map(|t| t.id)
@@ -108,8 +109,8 @@ fn ids(q: &str) -> Vec<String> {
 }
 
 /// Asserts mini and mini2 are both loaded: "microcephaly" matches terms from each.
-fn assert_mini_and_mini2_loaded() {
-    let r = ids("microcephaly");
+async fn assert_mini_and_mini2_loaded() {
+    let r = ids("microcephaly").await;
     assert_eq!(r[..2], ["HP:0000252", "MONDO:0001149"]);
 }
 
@@ -122,7 +123,7 @@ async fn library_http_failures_keep_the_loaded_set() {
     let mini2 = format!("{base}/mini2.obo");
     load(&mini).await.unwrap();
     load(&mini2).await.unwrap();
-    assert_mini_and_mini2_loaded();
+    assert_mini_and_mini2_loaded().await;
 
     let bad = format!("{base}/bad.obo");
     match load(&bad).await {
@@ -132,21 +133,21 @@ async fn library_http_failures_keep_the_loaded_set() {
         }
         other => panic!("expected Parse, got {other:?}"),
     }
-    assert_mini_and_mini2_loaded();
+    assert_mini_and_mini2_loaded().await;
 
     let forbidden = format!("{base}/forbidden.obo");
     match load(&forbidden).await {
         Err(Error::Store { .. }) => {}
         other => panic!("expected Store for 403, got {other:?}"),
     }
-    assert_mini_and_mini2_loaded();
+    assert_mini_and_mini2_loaded().await;
 
     let missing = format!("{base}/missing.obo");
     match load(&missing).await {
         Err(Error::NotFound(loc)) => assert_eq!(loc, missing),
         other => panic!("expected NotFound, got {other:?}"),
     }
-    assert_mini_and_mini2_loaded();
+    assert_mini_and_mini2_loaded().await;
 
     unload(&mini).await.unwrap();
     unload(&mini2).await.unwrap();
@@ -163,7 +164,7 @@ async fn library_unreachable_server_is_store_error() {
         Err(Error::Store { .. }) => {}
         other => panic!("expected Store, got {other:?}"),
     }
-    assert_eq!(ids("hp:0000252")[0], "HP:0000252");
+    assert_eq!(ids("hp:0000252").await[0], "HP:0000252");
     unload(&mini).await.unwrap();
 }
 

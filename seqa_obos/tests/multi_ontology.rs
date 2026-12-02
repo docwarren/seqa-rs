@@ -172,20 +172,20 @@ async fn serve(routes: HashMap<String, Route>) -> Server {
     }
 }
 
-fn search_with_limit(query: &str, limit: usize) -> Vec<Term> {
+async fn search_with_limit(query: &str, limit: usize) -> Vec<Term> {
     let options = SearchOptions {
         limit,
         ..Default::default()
     };
-    search(query, &options).unwrap()
+    search(query, &options).await.unwrap()
 }
 
 fn ids_of(results: &[Term]) -> Vec<String> {
     results.iter().map(|term| term.id.clone()).collect()
 }
 
-fn ids(query: &str) -> Vec<String> {
-    let results = search_with_limit(query, 100);
+async fn ids(query: &str) -> Vec<String> {
+    let results = search_with_limit(query, 100).await;
     ids_of(&results)
 }
 
@@ -228,8 +228,8 @@ fn each_id_once_per_source(ids: &[String], sources: &[String]) -> Vec<(String, S
 
 /// Asserts the local mini.obo and mini2.obo served at `mini2_url` are both loaded, and
 /// nothing else matches "microcephaly" first.
-fn assert_local_mini_and_served_mini2_loaded(mini2_url: &str) {
-    let results = search_with_limit("microcephaly", 2);
+async fn assert_local_mini_and_served_mini2_loaded(mini2_url: &str) {
+    let results = search_with_limit("microcephaly", 2).await;
     let mini_url = fixture_url("mini.obo");
     let expected = [
         pair("HP:0000252", &mini_url),
@@ -253,18 +253,18 @@ async fn http_and_local_ontologies_are_searched_together_and_unloaded_by_url() {
 
     load(MINI).await.unwrap();
     load(&mini2_with_dot_segment).await.unwrap();
-    assert_local_mini_and_served_mini2_loaded(&mini2_url);
+    assert_local_mini_and_served_mini2_loaded(&mini2_url).await;
 
     unload(&mini2_url).await.unwrap();
-    let mondo = ids("mondo:");
+    let mondo = ids("mondo:").await;
     assert!(mondo.is_empty(), "{mondo:?}");
-    let remaining = search_with_limit("microcephaly", 100);
+    let remaining = search_with_limit("microcephaly", 100).await;
     let mini_url = fixture_url("mini.obo");
     assert!(!remaining.is_empty());
     assert!(remaining.iter().all(|term| term.source == mini_url));
 
     unload(MINI).await.unwrap();
-    assert_nothing_loaded();
+    assert_nothing_loaded().await;
 }
 
 #[tokio::test]
@@ -273,7 +273,7 @@ async fn unloading_by_relative_path_removes_a_file_url_load() {
     let mini_url = fixture_url("mini.obo");
     load(&mini_url).await.unwrap();
     unload(MINI).await.unwrap();
-    assert_nothing_loaded();
+    assert_nothing_loaded().await;
 }
 
 #[tokio::test]
@@ -287,9 +287,9 @@ async fn unloading_by_percent_encoded_file_url_removes_a_path_with_spaces() {
     assert!(encoded_url.contains("%20"), "{encoded_url}");
 
     load(plain_path).await.unwrap();
-    let results = search_with_limit("hp:0000252", 100);
+    let results = search_with_limit("hp:0000252", 100).await;
     unload(&encoded_url).await.unwrap();
-    let after_unload = search("hp:0000252", &SearchOptions::default());
+    let after_unload = search("hp:0000252", &SearchOptions::default()).await;
     unload(plain_path).await.unwrap();
 
     assert_eq!(
@@ -300,7 +300,7 @@ async fn unloading_by_percent_encoded_file_url_removes_a_path_with_spaces() {
         matches!(after_unload, Err(Error::NotLoaded)),
         "{after_unload:?}"
     );
-    assert_nothing_loaded();
+    assert_nothing_loaded().await;
 }
 
 /// A relative path with a `..` segment and the `file://` URL it resolves to name the
@@ -313,11 +313,11 @@ async fn dot_dot_path_and_its_file_url_are_one_location() {
 
     load(dot_dot_path).await.unwrap();
     load(&mini_url).await.unwrap();
-    let results = search_with_limit("hp:0000252", 100);
+    let results = search_with_limit("hp:0000252", 100).await;
     unload_all(&[dot_dot_path, &mini_url]).await;
 
     assert_eq!(ids_and_sources(&results), [pair("HP:0000252", &mini_url)]);
-    assert_nothing_loaded();
+    assert_nothing_loaded().await;
 }
 
 #[tokio::test]
@@ -326,14 +326,14 @@ async fn merged_ranking_is_by_tier_then_name_not_load_order() {
     load(MINI2).await.unwrap();
     load(MINI).await.unwrap();
 
-    let small_head = ids("small head");
+    let small_head = ids("small head").await;
     assert_eq!(small_head, ["HP:0040196", "HP:0000252", "MONDO:0001149"]);
-    let first_two = search_with_limit("small head", 2);
+    let first_two = search_with_limit("small head", 2).await;
     assert_eq!(ids_of(&first_two), ["HP:0040196", "HP:0000252"]);
-    let first_one = search_with_limit("small head", 1);
+    let first_one = search_with_limit("small head", 1).await;
     assert_eq!(ids_of(&first_one), ["HP:0040196"]);
 
-    let microcephaly = search_with_limit("microcephaly", 2);
+    let microcephaly = search_with_limit("microcephaly", 2).await;
     let mini_url = fixture_url("mini.obo");
     let mini2_url = fixture_url("mini2.obo");
     let expected = [
@@ -343,7 +343,7 @@ async fn merged_ranking_is_by_tier_then_name_not_load_order() {
     assert_eq!(ids_and_sources(&microcephaly), expected);
 
     unload_all(&[MINI, MINI2]).await;
-    assert_nothing_loaded();
+    assert_nothing_loaded().await;
 }
 
 /// mini.obo and a copy of it at another path: every term appears once per ontology,
@@ -358,17 +358,17 @@ async fn same_term_in_two_ontologies_is_listed_once_per_ontology_and_limit_count
     let sources = [fixture_url("mini.obo"), file_url(&copy_path)];
 
     load(MINI).await.unwrap();
-    let single = ids("microceph");
+    let single = ids("microceph").await;
     load(copy).await.unwrap();
-    let merged = search_with_limit("microceph", 100);
-    let first_five = search_with_limit("microceph", 5);
+    let merged = search_with_limit("microceph", 100).await;
+    let first_five = search_with_limit("microceph", 5).await;
     unload_all(&[MINI, copy]).await;
 
     assert!(single.len() >= 3, "{single:?}");
     let expected = each_id_once_per_source(&single, &sources);
     assert_eq!(ids_and_sources(&merged), expected);
     assert_eq!(ids_and_sources(&first_five), expected[..5]);
-    assert_nothing_loaded();
+    assert_nothing_loaded().await;
 }
 
 #[tokio::test]
@@ -378,14 +378,14 @@ async fn obo_text_search_covers_every_loaded_ontology_in_search_order() {
     load(MINI2).await.unwrap();
 
     let options = SearchOptions::default();
-    let stanzas = search_obo_text("microcephaly", &options).unwrap();
+    let stanzas = search_obo_text("microcephaly", &options).await.unwrap();
     let stanza_ids: Vec<String> = stanzas.iter().map(|stanza| stanza_id(stanza)).collect();
-    let search_ids = ids("microcephaly");
+    let search_ids = ids("microcephaly").await;
     let two = SearchOptions {
         limit: 2,
         ..Default::default()
     };
-    let first_two = search_obo_text("microcephaly", &two).unwrap();
+    let first_two = search_obo_text("microcephaly", &two).await.unwrap();
     unload_all(&[MINI, MINI2]).await;
 
     assert_eq!(stanza_ids, search_ids);
@@ -400,7 +400,7 @@ async fn obo_text_search_covers_every_loaded_ontology_in_search_order() {
         "{}",
         first_two[1]
     );
-    assert_nothing_loaded();
+    assert_nothing_loaded().await;
 }
 
 /// Sizes are taken from the HTTP server's headers. Objects rejected after HEAD are
@@ -431,7 +431,7 @@ async fn http_size_failures_skip_the_download_and_keep_both_ontologies() {
     let mini2_url = server.url("/mini2.obo");
     load(MINI).await.unwrap();
     load(&mini2_url).await.unwrap();
-    assert_local_mini_and_served_mini2_loaded(&mini2_url);
+    assert_local_mini_and_served_mini2_loaded(&mini2_url).await;
 
     let huge_url = server.url("/huge.obo");
     match load(&huge_url).await {
@@ -446,7 +446,7 @@ async fn http_size_failures_skip_the_download_and_keep_both_ontologies() {
         0,
         "body of a too-large object requested"
     );
-    assert_local_mini_and_served_mini2_loaded(&mini2_url);
+    assert_local_mini_and_served_mini2_loaded(&mini2_url).await;
 
     let over_url = server.url("/over.obo");
     match load(&over_url).await {
@@ -466,7 +466,7 @@ async fn http_size_failures_skip_the_download_and_keep_both_ontologies() {
         0,
         "body of an over-budget object requested"
     );
-    assert_local_mini_and_served_mini2_loaded(&mini2_url);
+    assert_local_mini_and_served_mini2_loaded(&mini2_url).await;
 
     let grows_url = server.url("/grows.obo");
     match load(&grows_url).await {
@@ -476,10 +476,10 @@ async fn http_size_failures_skip_the_download_and_keep_both_ontologies() {
         }
         other => panic!("expected TooLarge from the GET size, got {other:?}"),
     }
-    assert_local_mini_and_served_mini2_loaded(&mini2_url);
+    assert_local_mini_and_served_mini2_loaded(&mini2_url).await;
 
     unload_all(&[MINI, &mini2_url]).await;
-    assert_nothing_loaded();
+    assert_nothing_loaded().await;
 }
 
 /// An object that only fits once mini2 is unloaded: rejected while mini and mini2 are
@@ -510,7 +510,7 @@ async fn unloading_frees_room_for_an_object_that_did_not_fit() {
     );
     unload(&mini2_url).await.unwrap();
     load(&fits_alone_url).await.unwrap();
-    let results = search_with_limit("microcephaly", 2);
+    let results = search_with_limit("microcephaly", 2).await;
 
     unload_all(&[MINI, &fits_alone_url]).await;
     let mini_url = fixture_url("mini.obo");
@@ -519,7 +519,7 @@ async fn unloading_frees_room_for_an_object_that_did_not_fit() {
         pair("MONDO:0001149", &fits_alone_url),
     ];
     assert_eq!(ids_and_sources(&results), expected);
-    assert_nothing_loaded();
+    assert_nothing_loaded().await;
 }
 
 fn runtime() -> tokio::runtime::Runtime {
@@ -530,34 +530,31 @@ fn runtime() -> tokio::runtime::Runtime {
         .unwrap()
 }
 
-/// Unloads run while hp.obo is still loading: they return before the load finishes, and
-/// unloading hp.obo before it is added changes nothing, so it ends up loaded alone.
+/// An unload sent while hp.obo is still loading waits for the load to finish and then
+/// removes it, so hp.obo ends up not loaded and only mini.obo is searched.
 #[test]
-fn unloads_during_a_slow_load_are_not_blocked_by_it() {
+fn an_unload_during_a_slow_load_waits_for_it_and_then_removes_it() {
     let _guard = blocking_serial();
     let runtime = runtime();
     runtime.block_on(load(MINI)).unwrap();
 
     let loading = runtime.spawn(load(HP));
     std::thread::sleep(Duration::from_millis(100));
-    runtime.block_on(unload(MINI)).unwrap();
     runtime.block_on(unload(HP)).unwrap();
-    let load_still_running = !loading.is_finished();
+    let load_finished_first = loading.is_finished();
     runtime.block_on(loading).unwrap().unwrap();
-    let results = search_with_limit("microcephaly", 100);
-    runtime.block_on(unload_all(&[MINI, HP]));
+    let results = runtime.block_on(search_with_limit("microcephaly", 100));
+    runtime.block_on(unload_all(&[MINI]));
 
-    assert!(load_still_running, "unload waited for the running load");
-    let hp_url = fixture_url("hp.obo");
+    assert!(
+        load_finished_first,
+        "unload returned before the running load finished"
+    );
+    let mini_url = fixture_url("mini.obo");
     assert!(!results.is_empty());
     assert!(
-        results.iter().all(|term| term.source == hp_url),
+        results.iter().all(|term| term.source == mini_url),
         "{results:?}"
     );
-    let microcephaly_count = results
-        .iter()
-        .filter(|term| term.id == "HP:0000252")
-        .count();
-    assert_eq!(microcephaly_count, 1);
-    assert_nothing_loaded();
+    runtime.block_on(assert_nothing_loaded());
 }

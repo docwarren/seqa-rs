@@ -15,10 +15,13 @@
 
 //! Real-data tests against a committed HPO release (tests/fixtures/hp.obo). Offline.
 
+mod common;
+
 use std::collections::HashSet;
 use std::sync::OnceLock;
 use std::time::Instant;
 
+use common::block_on;
 use seqa_obos::{SearchOptions, SynonymScope, Term, search};
 
 const HP: &str = "./tests/fixtures/hp.obo";
@@ -56,7 +59,7 @@ fn obsolete_ids() -> &'static HashSet<String> {
 
 fn run(q: &str, opts: &SearchOptions) -> Vec<Term> {
     ensure_loaded();
-    search(q, opts).unwrap()
+    block_on(search(q, opts)).unwrap()
 }
 
 fn ids(q: &str) -> Vec<String> {

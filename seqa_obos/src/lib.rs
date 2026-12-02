@@ -19,7 +19,7 @@
 //! - [`load`] (async) fetches, parses and indexes an ontology and adds it to the
 //!   ontologies the process has loaded. It must be awaited inside a Tokio runtime.
 //! - [`unload`] (async) removes a loaded ontology and frees its memory.
-//! - [`search`] (sync) matches a query against every loaded ontology's term IDs, alt IDs,
+//! - [`search`] (async) matches a query against every loaded ontology's term IDs, alt IDs,
 //!   names and EXACT synonyms, and returns one ranked list of serializable [`Term`]
 //!   entries, each naming the ontology it came from.
 //! - [`is_query_too_short`] reports whether a query has fewer than [`MIN_QUERY_CHARS`]
@@ -91,6 +91,14 @@ mod test_support;
 /// with [`Error::OverBudget`], also without downloading the body. [`unload`] frees room.
 /// The limit counts object sizes as reported by the store, not memory.
 ///
+/// # Own terms only
+///
+/// Only the file's own terms are indexed: those whose ID prefix, the text before the
+/// first `:`, matches the header's `ontology:` value, ignoring case and a trailing `.obo`.
+/// With `ontology: mondo` only `MONDO:` terms are kept, so stubs a file imports from other
+/// ontologies (and terms with URL IDs) are not searchable. If the header has no `ontology:`
+/// value, or none of the file's term IDs match it, every term is kept.
+///
 /// # Caching
 ///
 /// Loaded ontologies stay in memory until the process exits or they are [`unload`]ed.
@@ -99,7 +107,8 @@ mod test_support;
 /// same. If a load fails, the loaded ontologies are unchanged.
 ///
 /// Loads run one at a time: a load started while another is running waits for it.
-/// Searches and unloads do not wait for a running load.
+/// Searches and unloads also wait for a running load, so a search never sees a partly
+/// loaded set.
 ///
 /// # Memory
 ///
@@ -128,13 +137,14 @@ pub async fn load(location: &str) -> Result<(), Error> {
 /// Locations are compared after normalisation, as in [`load`]. Unloading a location that
 /// is not loaded returns `Ok` and changes nothing. A location that could never be loaded
 /// (for example one with an unsupported scheme) is not loaded, so it also returns `Ok`.
-/// A running [`search`] finishes before the ontology is removed.
+/// A running [`search`] finishes, and a running [`load`] completes, before the ontology
+/// is removed.
 ///
 /// # Errors
 ///
 /// [`Error::InvalidLocation`] if `location` cannot be parsed.
 pub async fn unload(location: &str) -> Result<(), Error> {
-    cache::GLOBAL.unload(location)
+    cache::GLOBAL.unload(location).await
 }
 
 /// Searches every loaded ontology (see [`load`]) for terms matching `query`.
@@ -182,27 +192,27 @@ pub async fn unload(location: &str) -> Result<(), Error> {
 /// # #[tokio::main]
 /// # async fn main() -> Result<(), seqa_obos::Error> {
 /// seqa_obos::load("tests/fixtures/mini.obo").await?;
-/// let results = seqa_obos::search("microceph", &seqa_obos::SearchOptions::default())?;
+/// let results = seqa_obos::search("microceph", &seqa_obos::SearchOptions::default()).await?;
 /// assert_eq!(results[0].id, "HP:0000252");
 /// assert_eq!(results[0].name, "Microcephaly");
 /// assert!(results[0].source.ends_with("/tests/fixtures/mini.obo"));
 ///
 /// // A second ontology is searched alongside the first.
 /// seqa_obos::load("tests/fixtures/mini2.obo").await?;
-/// let both = seqa_obos::search("microcephaly", &seqa_obos::SearchOptions::default())?;
+/// let both = seqa_obos::search("microcephaly", &seqa_obos::SearchOptions::default()).await?;
 /// assert_eq!(both[0].id, "HP:0000252");
 /// assert_eq!(both[1].id, "MONDO:0001149");
 /// assert!(both[1].source.ends_with("/tests/fixtures/mini2.obo"));
 /// seqa_obos::unload("tests/fixtures/mini2.obo").await?;
 ///
 /// // "Small head" is an EXACT synonym of HP:0000252 in this file.
-/// let with = seqa_obos::search("small head", &seqa_obos::SearchOptions::default())?;
+/// let with = seqa_obos::search("small head", &seqa_obos::SearchOptions::default()).await?;
 /// assert!(with.iter().any(|t| t.id == "HP:0000252"));
 /// let names_only = seqa_obos::SearchOptions { include_synonyms: false, ..Default::default() };
-/// assert!(!seqa_obos::search("small head", &names_only)?.iter().any(|t| t.id == "HP:0000252"));
+/// assert!(!seqa_obos::search("small head", &names_only).await?.iter().any(|t| t.id == "HP:0000252"));
 ///
 /// let ten = seqa_obos::SearchOptions { limit: 10, ..Default::default() };
-/// assert!(seqa_obos::search("hp", &ten)?.is_empty()); // too short
+/// assert!(seqa_obos::search("hp", &ten).await?.is_empty()); // too short
 /// # Ok(())
 /// # }
 /// ```
@@ -211,18 +221,18 @@ pub async fn unload(location: &str) -> Result<(), Error> {
 ///
 /// [`Error::NotLoaded`] if no ontology is loaded, and
 /// [`Error::InvalidArgument`] if `options.limit` is 0.
-pub fn search(query: &str, options: &SearchOptions) -> Result<Vec<Term>, Error> {
+pub async fn search(query: &str, options: &SearchOptions) -> Result<Vec<Term>, Error> {
     search::check_options(options)?;
-    let loaded = cache::GLOBAL.require_loaded()?;
+    let loaded = cache::GLOBAL.require_loaded().await?;
     let hits = search::search_indexed(&loaded, query, options);
     Ok(search::result_terms(&hits))
 }
 
 /// Like [`search`], but returns each result as its OBO `[Term]` stanza. Used by the CLI.
 #[doc(hidden)]
-pub fn search_obo_text(query: &str, options: &SearchOptions) -> Result<Vec<String>, Error> {
+pub async fn search_obo_text(query: &str, options: &SearchOptions) -> Result<Vec<String>, Error> {
     search::check_options(options)?;
-    let loaded = cache::GLOBAL.require_loaded()?;
+    let loaded = cache::GLOBAL.require_loaded().await?;
     let hits = search::search_indexed(&loaded, query, options);
     Ok(search::obo_text(&hits))
 }
@@ -376,7 +386,9 @@ mod unload_tests {
     async fn unloading_the_last_ontology_makes_search_not_loaded() {
         load("tests/fixtures/mini.obo").await.unwrap();
         unload("tests/fixtures/mini.obo").await.unwrap();
-        let err = search("microceph", &SearchOptions::default()).unwrap_err();
+        let err = search("microceph", &SearchOptions::default())
+            .await
+            .unwrap_err();
         assert!(matches!(err, Error::NotLoaded), "{err:?}");
     }
 }
