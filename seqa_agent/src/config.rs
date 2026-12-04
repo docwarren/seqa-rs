@@ -13,9 +13,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use std::time::Duration;
+
 use rig_agent::tool::DynamicTool;
 
 const DEFAULT_SUMMARY_LIMIT: usize = 20;
+const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+const DEFAULT_MAX_OUTPUT_TOKENS: u64 = 2048;
 
 /// Settings for an [`AgentSession`](crate::AgentSession).
 ///
@@ -35,11 +39,17 @@ pub struct AgentConfig {
     pub preamble: Option<String>,
     /// Host-supplied tools, offered to the model alongside the built-in tools.
     pub extra_tools: Vec<DynamicTool>,
+    /// How long each chat request to Ollama may take before it fails. Tool calls are not
+    /// counted.
+    pub request_timeout: Duration,
+    /// Most tokens the model may generate in one response, reasoning included.
+    pub max_output_tokens: u64,
 }
 
 impl AgentConfig {
     /// Creates a configuration for `model` with the defaults: local Ollama, a summary limit
-    /// of 20 items, local paths allowed, the built-in preamble and no extra tools.
+    /// of 20 items, local paths allowed, the built-in preamble, no extra tools, a request
+    /// timeout of 10 seconds and at most 2048 output tokens per response.
     pub fn new(model: &str) -> Self {
         AgentConfig {
             model: model.to_string(),
@@ -48,6 +58,8 @@ impl AgentConfig {
             allow_local_paths: true,
             preamble: None,
             extra_tools: Vec::new(),
+            request_timeout: DEFAULT_REQUEST_TIMEOUT,
+            max_output_tokens: DEFAULT_MAX_OUTPUT_TOKENS,
         }
     }
 }
@@ -65,5 +77,7 @@ mod tests {
         assert!(config.allow_local_paths);
         assert_eq!(config.preamble, None);
         assert!(config.extra_tools.is_empty());
+        assert_eq!(config.request_timeout, Duration::from_secs(10));
+        assert_eq!(config.max_output_tokens, 2048);
     }
 }

@@ -19,6 +19,7 @@
 mod common;
 
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use seqa_agent::rig_agent::tool::{DynamicTool, ToolOutput};
 use seqa_agent::{AgentConfig, AgentError, AgentSession, ToolResultEvent};
@@ -28,7 +29,10 @@ use seqa_core::stores::StoreService;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use common::{FakeOllama, FakeResponse, mini_obo_path, reply, server_error, tool_calls};
+use common::{
+    FakeOllama, FakeResponse, delayed_reply, mini_obo_path, reply, server_error,
+    thinking_cut_off_at_the_token_limit, tool_calls,
+};
 
 const VCF_PATH: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -406,6 +410,51 @@ async fn configured_model_and_preamble_are_sent() {
     );
 }
 
+async fn sent_output_token_limit(fake_ollama: &FakeOllama, config: AgentConfig) -> Value {
+    let (mut session, _event_receiver) = start_session(config);
+    session.chat(FIRST_QUESTION).await.unwrap();
+    let requests = fake_ollama.requests();
+    requests[0]["options"]["num_predict"].clone()
+}
+
+#[tokio::test]
+async fn default_output_token_limit_is_sent() {
+    let fake_ollama = FakeOllama::start(vec![reply(FIRST_REPLY)]);
+    let config = fake_config(&fake_ollama);
+
+    let limit = sent_output_token_limit(&fake_ollama, config).await;
+
+    assert_eq!(limit, 2048);
+}
+
+#[tokio::test]
+async fn configured_output_token_limit_is_sent() {
+    let fake_ollama = FakeOllama::start(vec![reply(FIRST_REPLY)]);
+    let mut config = fake_config(&fake_ollama);
+    config.max_output_tokens = 512;
+
+    let limit = sent_output_token_limit(&fake_ollama, config).await;
+
+    assert_eq!(limit, 512);
+}
+
+#[tokio::test]
+async fn reasoning_cut_off_by_the_token_limit_returns_an_error() {
+    let responses = vec![
+        thinking_cut_off_at_the_token_limit(),
+        reply("chr1 has 63 bands."),
+    ];
+    let fake_ollama = FakeOllama::start(responses);
+    let (mut session, _event_receiver) = start_session(fake_config(&fake_ollama));
+
+    let failed = session.chat("hello").await;
+    session.chat(THIRD_QUESTION).await.unwrap();
+
+    assert!(matches!(failed, Err(AgentError::Chat(_))), "{failed:?}");
+    let requests = fake_ollama.requests();
+    assert_eq!(user_questions(&requests[1]), [THIRD_QUESTION]);
+}
+
 #[tokio::test]
 async fn follow_up_includes_the_earlier_turn() {
     let fake_ollama = FakeOllama::start(vec![reply(FIRST_REPLY), reply("17q21.31 is one.")]);
@@ -458,6 +507,39 @@ async fn server_error_returns_an_error_and_leaves_history_unchanged() {
         [FIRST_QUESTION, THIRD_QUESTION]
     );
     assert_eq!(assistant_texts(&requests[2]), [FIRST_REPLY]);
+}
+
+#[tokio::test]
+async fn slow_reply_times_out_and_leaves_history_unchanged() {
+    let responses = vec![
+        delayed_reply(FIRST_REPLY, Duration::from_millis(1500)),
+        reply("chr1 has 63 bands."),
+    ];
+    let fake_ollama = FakeOllama::start(responses);
+    let mut config = fake_config(&fake_ollama);
+    config.request_timeout = Duration::from_secs(1);
+    let (mut session, _event_receiver) = start_session(config);
+
+    let started = Instant::now();
+    let failed = session.chat(FIRST_QUESTION).await;
+    let elapsed = started.elapsed();
+    session.chat(THIRD_QUESTION).await.unwrap();
+
+    assert!(matches!(failed, Err(AgentError::Chat(_))), "{failed:?}");
+    assert!(elapsed < Duration::from_secs(2), "{elapsed:?}");
+    let requests = fake_ollama.requests();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(user_questions(&requests[1]), [THIRD_QUESTION]);
+}
+
+#[tokio::test]
+async fn greeting_without_tool_calls_returns_the_reply() {
+    let fake_ollama = FakeOllama::start(vec![reply("Hello! How can I help?")]);
+    let (mut session, _event_receiver) = start_session(fake_config(&fake_ollama));
+
+    let answer = session.chat("hello").await.unwrap();
+
+    assert_eq!(answer, "Hello! How can I help?");
 }
 
 #[tokio::test]

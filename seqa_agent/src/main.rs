@@ -22,6 +22,9 @@ use seqa_agent::{AgentConfig, AgentSession, ToolResultEvent};
 use tokio::io::{AsyncBufReadExt, BufReader, stdin};
 use tokio::sync::mpsc::UnboundedReceiver;
 
+const WAITING_INDICATOR: &str = "Thinking...";
+const CLEAR_LINE: &str = "\r\x1b[K";
+
 /// Chat with a local Ollama model that can call the seqa tools.
 ///
 /// Type a message and press enter. /reset clears the conversation, /quit or end of input exits.
@@ -105,14 +108,26 @@ async fn chat_loop(
             "/quit" => return Ok(()),
             "/reset" => reset(session),
             "" => {}
-            message => respond(session, event_receiver, message).await,
+            message => respond(session, event_receiver, message).await?,
         }
     }
 }
 
-fn print_prompt() -> io::Result<()> {
-    print!("> ");
+fn print_and_flush(text: &str) -> io::Result<()> {
+    print!("{text}");
     io::stdout().flush()
+}
+
+fn print_prompt() -> io::Result<()> {
+    print_and_flush("> ")
+}
+
+fn show_waiting_indicator() -> io::Result<()> {
+    print_and_flush(WAITING_INDICATOR)
+}
+
+fn clear_waiting_indicator() -> io::Result<()> {
+    print_and_flush(CLEAR_LINE)
 }
 
 fn reset(session: &mut AgentSession) {
@@ -124,11 +139,14 @@ async fn respond(
     session: &mut AgentSession,
     event_receiver: &mut UnboundedReceiver<ToolResultEvent>,
     message: &str,
-) {
+) -> io::Result<()> {
+    show_waiting_indicator()?;
     let result = session.chat(message).await;
+    clear_waiting_indicator()?;
     print_events(event_receiver);
     match result {
         Ok(reply) => println!("{reply}"),
         Err(error) => eprintln!("error: {error}"),
     }
+    Ok(())
 }

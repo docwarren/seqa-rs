@@ -33,13 +33,7 @@ const DEFAULT_OLLAMA_URL: &str = "http://localhost:11434";
 
 const MAX_TURNS: usize = 10;
 
-const DEFAULT_PREAMBLE: &str = "You are seqa's genomics assistant. You answer questions by calling the seqa tools: \
-search_file searches a genomic file for regions, list_directory and list_buckets browse storage, \
-supported_formats lists the file formats seqa reads, gene_coordinates and cytobands give reference data, \
-and search_ontology searches the loaded ontology (e.g. HPO). \
-Coordinates are one-based and written chr:begin-end, e.g. chr17:43044295-43170327, or a whole chromosome such as chr17. \
-Tool results are summaries: the full result is shown to the user separately, so you see only counts or the first few items. \
-Do not invent data you did not receive from a tool.";
+const DEFAULT_PREAMBLE: &str = "You are a BioInformatics expert. Your role is to plan and execute user queries using the tools provided.";
 
 /// Errors from creating or chatting with an [`AgentSession`].
 ///
@@ -118,6 +112,7 @@ fn build_agent(config: AgentConfig, context: &Arc<ToolContext>) -> Result<Agent,
     let builder = client
         .agent(config.model)
         .preamble(preamble)
+        .max_tokens(config.max_output_tokens)
         .default_max_turns(MAX_TURNS);
     let builder = add_built_in_tools(builder, context);
     let agent = builder.dynamic_tools(config.extra_tools).build();
@@ -126,14 +121,24 @@ fn build_agent(config: AgentConfig, context: &Arc<ToolContext>) -> Result<Agent,
 
 fn ollama_client(config: &AgentConfig) -> Result<ollama::Client, AgentError> {
     let url = config.ollama_url.as_deref().unwrap_or(DEFAULT_OLLAMA_URL);
+    let client_error = |source| AgentError::Client {
+        url: url.to_string(),
+        source,
+    };
+    let http_client = http_client_with_timeout(config).map_err(client_error)?;
     ollama::Client::builder()
         .api_key(Nothing)
         .base_url(url)
+        .http_client(http_client)
         .build()
-        .map_err(|source| AgentError::Client {
-            url: url.to_string(),
-            source,
-        })
+        .map_err(client_error)
+}
+
+fn http_client_with_timeout(config: &AgentConfig) -> Result<reqwest::Client, http_client::Error> {
+    reqwest::Client::builder()
+        .timeout(config.request_timeout)
+        .build()
+        .map_err(|error| http_client::Error::Instance(Box::new(error)))
 }
 
 #[cfg(test)]

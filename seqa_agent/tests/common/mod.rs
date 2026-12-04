@@ -22,12 +22,14 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
 pub struct FakeResponse {
     status: &'static str,
     body: String,
+    delay: Duration,
 }
 
 pub struct FakeOllama {
@@ -46,6 +48,7 @@ impl FakeOllama {
                 let (mut stream, _) = listener.accept().unwrap();
                 let body = read_request_body(&stream);
                 recorded_requests.lock().unwrap().push(body);
+                thread::sleep(response.delay);
                 write_response(&mut stream, &response);
             }
         });
@@ -86,24 +89,42 @@ pub fn reply(text: &str) -> FakeResponse {
     chat_response(message)
 }
 
+pub fn thinking_cut_off_at_the_token_limit() -> FakeResponse {
+    let message =
+        json!({ "role": "assistant", "content": "", "thinking": "The user said hello, so" });
+    chat_response_with_done_reason(message, "length")
+}
+
+pub fn delayed_reply(text: &str, delay: Duration) -> FakeResponse {
+    let mut response = reply(text);
+    response.delay = delay;
+    response
+}
+
 pub fn server_error() -> FakeResponse {
     FakeResponse {
         status: "500 Internal Server Error",
         body: json!({ "error": "fake failure" }).to_string(),
+        delay: Duration::ZERO,
     }
 }
 
 fn chat_response(message: Value) -> FakeResponse {
+    chat_response_with_done_reason(message, "stop")
+}
+
+fn chat_response_with_done_reason(message: Value, done_reason: &str) -> FakeResponse {
     let body = json!({
         "model": "fake",
         "created_at": "2026-01-01T00:00:00Z",
         "message": message,
         "done": true,
-        "done_reason": "stop",
+        "done_reason": done_reason,
     });
     FakeResponse {
         status: "200 OK",
         body: body.to_string(),
+        delay: Duration::ZERO,
     }
 }
 
@@ -122,7 +143,7 @@ fn write_response(stream: &mut TcpStream, response: &FakeResponse) {
         response.body.len(),
         response.body
     );
-    stream.write_all(reply.as_bytes()).unwrap();
+    let _ = stream.write_all(reply.as_bytes());
 }
 
 fn read_content_length(reader: &mut BufReader<TcpStream>) -> usize {

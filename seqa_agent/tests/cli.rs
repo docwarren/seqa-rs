@@ -17,9 +17,11 @@ mod common;
 
 use assert_cmd::Command;
 use predicates::prelude::*;
+use std::time::Duration;
+
 use serde_json::json;
 
-use common::{FakeOllama, mini_obo_path, reply, tool_calls};
+use common::{FakeOllama, delayed_reply, mini_obo_path, reply, tool_calls};
 
 const UNREACHABLE_OLLAMA: &str = "http://127.0.0.1:9";
 
@@ -50,6 +52,36 @@ fn tool_events_print_before_the_reply() {
     let event_position = stdout.find("[cytobands r1] 24 items\n").expect(&stdout);
     let reply_position = stdout.find("chr17 has 24 bands.").expect(&stdout);
     assert!(event_position < reply_position, "{stdout}");
+}
+
+#[test]
+fn waiting_indicator_is_cleared_before_the_reply() {
+    let fake_ollama = FakeOllama::start(vec![reply("Hello! How can I help?")]);
+    let assert = seqa_agent()
+        .args(["--model", "fake", "--ollama-url", &fake_ollama.url])
+        .write_stdin("hello\n/quit\n")
+        .assert()
+        .success();
+    let stdout = String::from_utf8(assert.get_output().stdout.clone()).unwrap();
+    assert!(
+        stdout.contains("Thinking...\r\x1b[KHello! How can I help?\n"),
+        "{stdout:?}"
+    );
+}
+
+#[test]
+#[ignore = "waits out the 10 second request timeout"]
+fn timed_out_turn_prints_the_error_and_prompts_again() {
+    let slow_reply = delayed_reply("too late", Duration::from_secs(11));
+    let fake_ollama = FakeOllama::start(vec![slow_reply]);
+    let assert = seqa_agent()
+        .args(["--model", "fake", "--ollama-url", &fake_ollama.url])
+        .write_stdin("hello\n/quit\n")
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("error:"));
+    let stdout = String::from_utf8(assert.get_output().stdout.clone()).unwrap();
+    assert!(stdout.ends_with("\r\x1b[K> "), "{stdout:?}");
 }
 
 #[test]
