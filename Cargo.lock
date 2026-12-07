@@ -2585,6 +2585,7 @@ dependencies = [
  "assert_cmd",
  "clap",
  "predicates",
+ "reqwest",
  "rig-agent",
  "rig-core",
  "seqa_api",
