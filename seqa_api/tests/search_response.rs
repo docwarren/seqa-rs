@@ -13,9 +13,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use seqa_api::search_response::SearchResponse;
 use seqa_core::ToLines;
 use seqa_core::api::search_options::SearchOptions;
-use seqa_api::search_response::SearchResponse;
 use seqa_core::api::search_result::SearchResult;
 
 struct FixedHeader;
@@ -76,7 +76,10 @@ fn header_empty_when_result_has_none() {
 fn one_lines_entry_per_coordinate() {
     let options = options(false, false);
     let response = SearchResponse::from_result(result_with_header(), &options);
-    assert_eq!(response.coordinates, vec!["chr1:1-10".to_string(), "chr2:1-10".to_string()]);
+    assert_eq!(
+        response.coordinates,
+        vec!["chr1:1-10".to_string(), "chr2:1-10".to_string()]
+    );
     assert_eq!(response.lines.len(), 2);
     assert_eq!(response.lines[0], vec!["chr1\t5".to_string()]);
     assert!(response.lines[1].is_empty());

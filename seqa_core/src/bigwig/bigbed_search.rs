@@ -16,69 +16,60 @@ use crate::api::search_error::SearchError;
 use crate::api::search_options::SearchOptions;
 use crate::api::search_result::SearchResult;
 use crate::bigwig::bigbed_data::BigbedData;
-use crate::bigwig::bigwig_search::{
-    decompress_data, get_bw_chromosome_id, get_range_from_leaves,
-};
-use crate::bigwig::index::bigwig_index::BigwigIndex;
+use crate::bigwig::bigbed_header::BigBedHeader;
+use crate::bigwig::bigwig_search::{decompress, fetch_data, get_bw_index, get_lines};
 use crate::bigwig::index::chr_tree::BigwigChrTree;
-use crate::bigwig::index::r_tree::RTree;
 use crate::bigwig::index::r_tree::overlaps::Overlaps;
-use crate::bigwig::index::r_tree::r_tree_leaf::RTreeLeaf;
-use crate::bigwig::index::util::get_zoom_strings;
-use crate::bigwig::index::zoom_header::ZoomHeader;
 use crate::coordinate::Coordinate;
 use crate::stores::StoreService;
-use std::ops::Range;
-use crate::bigwig::bigbed_header::BigBedHeader;
 
-/// Parses a decompressed BigBed data block and formats each record that overlaps `coord`.
-pub fn get_data_strings(bytes: &[u8], chr_tree: &BigwigChrTree, coord: &Coordinate) -> Vec<String> {
-    let mut str_array = Vec::new();
+/// Decodes every record in a decompressed BigBed data block and keeps those that overlap `coord`.
+///
+/// # Errors
+///
+/// Returns [`SearchError::ParseError`] if a record in the block is truncated.
+pub fn decode_bb_data(
+    bytes: &[u8],
+    chr_tree: &BigwigChrTree,
+    coord: &Coordinate,
+) -> Result<Vec<BigbedData>, SearchError> {
+    let mut data = Vec::new();
     let mut offset = 0;
     let chromosome_id = chr_tree
         .get_chromosome_id(coord.get_chromosome())
         .unwrap_or(0);
 
     while offset < bytes.len() {
-        if let Ok(bigbed_data) = BigbedData::from_bytes(&bytes[offset..], chr_tree) {
-            if bigbed_data.overlaps(
-                chromosome_id,
-                chromosome_id,
-                coord.get_begin(),
-                coord.get_end(),
-            ) {
-                str_array.push(format!("{}", bigbed_data));
-            }
-            offset += bigbed_data.size;
-        } else {
-            break;
+        let bigbed_data = BigbedData::from_bytes(&bytes[offset..], chr_tree)?;
+        offset += bigbed_data.size;
+
+        if bigbed_data.overlaps(
+            chromosome_id,
+            chromosome_id,
+            coord.get_begin(),
+            coord.get_end(),
+        ) {
+            data.push(bigbed_data);
         }
     }
 
-    str_array
+    Ok(data)
 }
 
-/// Formats the decompressed blocks for one coordinate as text lines.
+/// Formats each record from [`decode_bb_data`] as a tab-separated line.
 ///
-/// Zoom blocks are formatted as zoom summaries, otherwise as BED records.  When
-/// `include_header` is set, the matching column-name line comes first.
-fn data_to_lines(
-    bytes: &[Vec<u8>],
+/// # Errors
+///
+/// Returns the error from [`decode_bb_data`].
+pub fn get_bb_data_strings(
+    bytes: &[u8],
     chr_tree: &BigwigChrTree,
-    coordinate: &Coordinate,
-    is_zoom: bool,
-) -> Vec<String> {
-    let mut str_array: Vec<String> = vec![];
-
-    for block in bytes {
-        let strings = if is_zoom {
-            get_zoom_strings(block, chr_tree, coordinate)
-        } else {
-            get_data_strings(block, chr_tree, coordinate)
-        };
-        str_array.extend(strings);
-    }
-    str_array
+    coord: &Coordinate,
+) -> Result<Vec<String>, SearchError> {
+    Ok(decode_bb_data(bytes, chr_tree, coord)?
+        .iter()
+        .map(|d| format!("{}", d))
+        .collect())
 }
 
 /// Searches a BigBed file for records overlapping each of [`SearchOptions::coordinates`].
@@ -91,109 +82,30 @@ fn data_to_lines(
 /// `lines` has one entry per coordinate, in the order the coordinates were given.  The
 /// entry is empty when the coordinate names a chromosome that is not in the file or has no
 /// records.  The column-name header is always returned in [`SearchResult::header`].
+///
+/// # Errors
+///
+/// Returns [`SearchError::ReadError`] if the index or data cannot be read,
+/// [`SearchError::CodecError`] if a block fails to decompress, and
+/// [`SearchError::ParseError`] if the index or a record is malformed.
 pub async fn bigbed_search(
     store_service: &StoreService,
     options: &SearchOptions,
 ) -> Result<SearchResult, SearchError> {
-    let mut result = SearchResult::new();
-    result.header = Some(Box::new(BigBedHeader{}));
-    result.coordinates = options.coordinates.iter().map(|c| c.to_string()).collect();
-    let coordinates = options.coordinates.clone();
-
-    // Reuse BigwigIndex since the index structure is identical
-    let index = match &options.bigbed_index {
-        Some(index) => index,
-        _ => &BigwigIndex::new(store_service, &options.file_path).await?,
-    };
+    let index = get_bw_index(store_service, options).await?;
     let is_compressed = index.header.is_compressed();
+    let (data, index_data) = fetch_data(store_service, &options.coordinates, &index).await?;
+    let decompressed_data = decompress(&data, &index_data, is_compressed)?;
+
+    let mut result = SearchResult::new();
+    result.header = Some(Box::new(BigBedHeader {}));
+    result.coordinates = options.coordinates.iter().map(|c| c.to_string()).collect();
+    result.lines = get_lines(
+        &options.coordinates,
+        &index_data,
+        &index.chromosome_tree,
+        &decompressed_data,
+    )?;
     result.bigbed_index = Some(index.clone());
-
-    let mut ranges: Vec<Range<u64>> = Vec::with_capacity(coordinates.len());
-    let mut leaves: Vec<Vec<RTreeLeaf>> = Vec::with_capacity(coordinates.len());
-    let mut zoom_headers: Vec<Option<&ZoomHeader>> = Vec::with_capacity(coordinates.len());
-
-    for coord in &coordinates {
-        let zoom_header = index.get_zoom_header(coord);
-        let Ok(chr_id) = get_bw_chromosome_id(index, coord) else {
-            ranges.push(get_range_from_leaves(&[]));
-            leaves.push(Vec::new());
-            zoom_headers.push(None);
-            continue;
-        };
-        let index_offset = get_index_begin(index, zoom_header);
-        let index_end = get_index_end(store_service, index, zoom_header).await?;
-        let r_tree =
-            RTree::from_file(store_service, &options.file_path, index_offset..index_end).await?;
-        let leaves_instance = r_tree.get_overlapping_leaves(chr_id, coord);
-        let range = get_range_from_leaves(&leaves_instance);
-        ranges.push(range);
-        leaves.push(leaves_instance);
-        zoom_headers.push(zoom_header);
-    }
-
-    let mut fetch_ranges: Vec<Range<u64>> = Vec::new();
-    for i in 0..coordinates.len() {
-        if !leaves[i].is_empty() {
-            fetch_ranges.push(ranges[i].clone());
-        }
-    }
-
-    let data = index
-        .get_data(store_service, &fetch_ranges, &options.file_path)
-        .await?;
-
-    let mut decompressed_data: Vec<Vec<Vec<u8>>> = Vec::new();
-    let mut j = 0;
-
-    for i in 0..coordinates.len() {
-        if leaves[i].is_empty() {
-            decompressed_data.push(vec![]);
-            continue;
-        }
-        let decompressed = decompress_data(&data[j], &leaves[i], &ranges[i], is_compressed)
-            .map_err(|e| SearchError::CodecError {
-                path: options.file_path.to_string(),
-                source: e,
-            })?;
-        decompressed_data.push(decompressed);
-        j += 1;
-    }
-
-    let mut lines = Vec::new();
-    for (i, coord) in coordinates.iter().enumerate() {
-        let is_zoom = zoom_headers[i].is_some();
-        let blocks = &decompressed_data[i];
-        lines.push(data_to_lines(
-            blocks,
-            &index.chromosome_tree,
-            coord,
-            is_zoom,
-        ));
-    }
-    result.lines = lines;
     Ok(result)
-}
-
-fn get_index_begin(index: &BigwigIndex, zoom_header: Option<&ZoomHeader>) -> u64 {
-    match zoom_header {
-        Some(zoom_header) => zoom_header.index_offset,
-        None => index.header.full_index_offset,
-    }
-}
-
-async fn get_index_end(
-    store_service: &StoreService,
-    index: &BigwigIndex,
-    zoom_header: Option<&ZoomHeader>,
-) -> Result<u64, SearchError> {
-    match zoom_header {
-        Some(zoom_header) => Ok(index
-            .get_end_for_zoom_header(store_service, zoom_header, &index.file_path)
-            .await?),
-        None => {
-            index
-                .get_full_index_end(store_service, &index.file_path)
-                .await
-        }
-    }
 }

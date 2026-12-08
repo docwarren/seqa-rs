@@ -28,7 +28,10 @@ const HELLO_WORLD_BASE64: &str = "SGVsbG8gd29ybGQ=";
 
 fn assert_invalid_path(path: &str) {
     let result = validate_note_path(path);
-    assert!(matches!(result, Err(NotesError::InvalidPath(_))), "{path} was not rejected");
+    assert!(
+        matches!(result, Err(NotesError::InvalidPath(_))),
+        "{path} was not rejected"
+    );
 }
 
 #[test]
@@ -101,14 +104,16 @@ fn rejects_scheme_less_path() {
 
 #[test]
 fn deserializes_read_request() {
-    let request: ReadNoteRequest = serde_json::from_str(r#"{"path": "s3://bucket/notes/a.txt"}"#).unwrap();
+    let request: ReadNoteRequest =
+        serde_json::from_str(r#"{"path": "s3://bucket/notes/a.txt"}"#).unwrap();
     assert_eq!(request.path, "s3://bucket/notes/a.txt");
 }
 
 #[test]
 fn deserializes_save_request() {
     let request: SaveNoteRequest =
-        serde_json::from_str(r#"{"path": "s3://bucket/notes/a.txt", "data": "SGVsbG8gd29ybGQ="}"#).unwrap();
+        serde_json::from_str(r#"{"path": "s3://bucket/notes/a.txt", "data": "SGVsbG8gd29ybGQ="}"#)
+            .unwrap();
     assert_eq!(request.path, "s3://bucket/notes/a.txt");
     assert_eq!(request.data, "SGVsbG8gd29ybGQ=");
 }
@@ -180,7 +185,10 @@ async fn invalid_base64_is_rejected_and_nothing_written() {
     let _cleanup = DeleteOnDrop::new(&path);
     let request = save_request(&path, "not base64!");
     let result = save_note(&store, &request).await;
-    assert!(matches!(result, Err(NotesError::InvalidData { .. })), "{result:?}");
+    assert!(
+        matches!(result, Err(NotesError::InvalidData { .. })),
+        "{result:?}"
+    );
     assert!(store.get_object(&path).await.is_err());
 }
 
@@ -191,7 +199,10 @@ async fn invalid_path_is_rejected_on_save_and_nothing_written() {
     let _cleanup = DeleteOnDrop::new(path);
     let request = save_request(path, HELLO_WORLD_BASE64);
     let result = save_note(&store, &request).await;
-    assert!(matches!(result, Err(NotesError::InvalidPath(_))), "{result:?}");
+    assert!(
+        matches!(result, Err(NotesError::InvalidPath(_))),
+        "{result:?}"
+    );
     assert!(store.get_object(path).await.is_err());
 }
 
@@ -199,7 +210,10 @@ async fn invalid_path_is_rejected_on_save_and_nothing_written() {
 async fn invalid_path_is_rejected_on_read() {
     let store = StoreService::new();
     let result = read_note(&store, "s3://com.gmail.docarw/test.txt").await;
-    assert!(matches!(result, Err(NotesError::InvalidPath(_))), "{result:?}");
+    assert!(
+        matches!(result, Err(NotesError::InvalidPath(_))),
+        "{result:?}"
+    );
 }
 
 struct TemporaryDirectory(String);
@@ -213,7 +227,8 @@ impl Drop for TemporaryDirectory {
 #[tokio::test]
 async fn local_note_round_trip() {
     let store = StoreService::new();
-    let round_trip_directory = format!("{}/tests/data/notes_round_trip", env!("CARGO_MANIFEST_DIR"));
+    let round_trip_directory =
+        format!("{}/tests/data/notes_round_trip", env!("CARGO_MANIFEST_DIR"));
     let _cleanup = TemporaryDirectory(round_trip_directory.clone());
     let path = format!("file://{round_trip_directory}/notes/local_round_trip.txt");
     assert_round_trip(&store, &path).await;

@@ -14,6 +14,6 @@
 // limitations under the License.
 
 pub mod feature;
-pub mod sam_index;
 pub mod from_bytes;
+pub mod sam_index;
 pub mod to_lines;

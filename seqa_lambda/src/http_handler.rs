@@ -144,7 +144,9 @@ async fn save_note_handler(event: Request) -> HandlerResult {
 
 fn parse_payload<T: DeserializeOwned>(event: &Request) -> Result<T, Box<HandlerResult>> {
     if !has_json_content_type(event) {
-        return Err(bad_request("Invalid request body: content type must be application/json"));
+        return Err(bad_request(
+            "Invalid request body: content type must be application/json",
+        ));
     }
     serde_json::from_slice(event.body())
         .map_err(|error| bad_request(&format!("Invalid request body: {}", error)))
@@ -545,7 +547,11 @@ mod tests {
 
     #[tokio::test]
     async fn removed_recursive_listing() {
-        let response = send(post_request("/files", r#""s3://com.gmail.docarw/test_data/""#)).await;
+        let response = send(post_request(
+            "/files",
+            r#""s3://com.gmail.docarw/test_data/""#,
+        ))
+        .await;
         assert_json_error(&response, 404);
     }
 
@@ -630,7 +636,8 @@ mod tests {
             .iter()
             .map(|file_name| format!("{directory}{file_name}"))
             .collect();
-        let _cleanup: Vec<DeleteOnDrop> = paths.iter().map(|path| DeleteOnDrop::new(path)).collect();
+        let _cleanup: Vec<DeleteOnDrop> =
+            paths.iter().map(|path| DeleteOnDrop::new(path)).collect();
         for path in &paths {
             let saved = send(save_note_request(path, HELLO_WORLD_BASE64)).await;
             assert_eq!(saved.status(), 204);
@@ -713,13 +720,20 @@ mod tests {
 
     #[tokio::test]
     async fn read_local_note() {
-        let response = send(read_note_request("file:///home/user/analysis/notes/today.txt")).await;
+        let response = send(read_note_request(
+            "file:///home/user/analysis/notes/today.txt",
+        ))
+        .await;
         assert_json_error(&response, 400);
     }
 
     #[tokio::test]
     async fn save_scheme_less_note() {
-        let response = send(save_note_request("/analysis/notes/today.txt", HELLO_WORLD_BASE64)).await;
+        let response = send(save_note_request(
+            "/analysis/notes/today.txt",
+            HELLO_WORLD_BASE64,
+        ))
+        .await;
         assert_json_error(&response, 400);
     }
 
@@ -766,7 +780,10 @@ mod tests {
     }
 
     mod http_parity {
-        include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/http_parity.rs"));
+        include!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../tests/http_parity.rs"
+        ));
     }
 
     use http_parity::{DeleteOnDrop, ObservedResponse, ParityRequest};
@@ -861,7 +878,8 @@ mod tests {
     #[tokio::test]
     async fn parity_concurrent_note_saves() {
         let paths = http_parity::concurrent_note_paths("lambda", 8);
-        let _cleanup: Vec<DeleteOnDrop> = paths.iter().map(|path| DeleteOnDrop::new(path)).collect();
+        let _cleanup: Vec<DeleteOnDrop> =
+            paths.iter().map(|path| DeleteOnDrop::new(path)).collect();
         let mut saves = JoinSet::new();
         for path in &paths {
             let request = http_parity::save_note_request(path, http_parity::EVERY_BYTE_BASE64);

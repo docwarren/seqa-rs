@@ -39,7 +39,6 @@ pub struct RTree {
 }
 
 impl RTree {
-
     pub async fn from_file(
         store: &StoreService,
         file_path: &str,
@@ -54,11 +53,9 @@ impl RTree {
                     path: file_path.to_string(),
                     source: e,
                 })?;
-        let index_header =
-            RTreeHeader::from_bytes(&tree_bytes)?;
+        let index_header = RTreeHeader::from_bytes(&tree_bytes)?;
         let root_offset = range.start as usize + RTreeHeader::SIZE;
-        let root =
-            RTreeNode::from_bytes(&tree_bytes[RTreeHeader::SIZE..], root_offset)?;
+        let root = RTreeNode::from_bytes(&tree_bytes[RTreeHeader::SIZE..], root_offset)?;
 
         Ok(RTree {
             header: index_header,

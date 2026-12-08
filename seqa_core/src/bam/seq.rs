@@ -15,20 +15,20 @@
 
 use std::fmt::Display;
 
-use serde::{Deserialize, Serialize};
 use crate::api::parsing_error::ParsingError;
 use crate::bam::read_utils::map_sequence_code;
 use crate::traits::from_bytes::FromBytes;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Seq {
-    pub bytes: Vec<u8>
+    pub bytes: Vec<u8>,
 }
 
 impl Seq {
     pub fn new(bytes: &[u8]) -> Seq {
         Seq {
-            bytes: bytes.to_vec()
+            bytes: bytes.to_vec(),
         }
     }
     pub fn as_string(&self) -> String {

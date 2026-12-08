@@ -128,7 +128,8 @@ mod tests {
 
     #[test]
     fn displays_a_range_as_chromosome_colon_begin_dash_end() {
-        let coordinate = Coordinate::new("chr1:1000-2000", CoordinateSystem::OneBasedClosed).unwrap();
+        let coordinate =
+            Coordinate::new("chr1:1000-2000", CoordinateSystem::OneBasedClosed).unwrap();
         assert_eq!(coordinate.to_string(), "chr1:1000-2000");
     }
 
@@ -142,7 +143,8 @@ mod tests {
     fn display_parses_back_to_the_same_coordinate() {
         for text in ["chr2:5-500", "chrX:42"] {
             let coordinate = Coordinate::new(text, CoordinateSystem::OneBasedClosed).unwrap();
-            let parsed = Coordinate::new(&coordinate.to_string(), CoordinateSystem::OneBasedClosed).unwrap();
+            let parsed =
+                Coordinate::new(&coordinate.to_string(), CoordinateSystem::OneBasedClosed).unwrap();
             assert_eq!(
                 (parsed.chromosome, parsed.begin, parsed.end),
                 (coordinate.chromosome, coordinate.begin, coordinate.end)

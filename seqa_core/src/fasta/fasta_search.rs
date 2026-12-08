@@ -73,7 +73,9 @@ pub async fn fasta_search(
             continue;
         }
         let data = String::from_utf8(bytes[j].clone()).map_err(ParsingError::StringParseError)?;
-        result.lines.push(data.split('\n').map(|s| s.to_string()).collect());
+        result
+            .lines
+            .push(data.split('\n').map(|s| s.to_string()).collect());
         j += 1;
     }
 

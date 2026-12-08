@@ -12,11 +12,11 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+pub(crate) mod bin;
 pub(crate) mod bin_util;
+pub(crate) mod chr_idx;
 pub(crate) mod chunk;
 pub(crate) mod chunk_util;
-pub(crate) mod bin;
-pub(crate) mod virtual_offset;
 pub(crate) mod constants;
 pub mod index_cache;
-pub(crate) mod chr_idx;
+pub(crate) mod virtual_offset;

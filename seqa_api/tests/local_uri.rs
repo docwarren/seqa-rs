@@ -46,7 +46,8 @@ fn leading_whitespace_does_not_hide_file_scheme() {
 
 #[test]
 fn list_directory_request_deserializes_uri() {
-    let request: ListDirectoryRequest = serde_json::from_str(r#"{"uri": "s3://bucket/analysis/"}"#).unwrap();
+    let request: ListDirectoryRequest =
+        serde_json::from_str(r#"{"uri": "s3://bucket/analysis/"}"#).unwrap();
     assert_eq!(request.uri, "s3://bucket/analysis/");
 }
 

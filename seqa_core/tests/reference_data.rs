@@ -125,7 +125,11 @@ fn every_band_has_a_name() {
             .chain(["chrX".to_string(), "chrY".to_string()]);
         for chromosome in chromosomes {
             for band in cytobands(genome, &chromosome) {
-                assert!(!band.name.is_empty(), "{genome} {chromosome} band at {} has no name", band.begin);
+                assert!(
+                    !band.name.is_empty(),
+                    "{genome} {chromosome} band at {} has no name",
+                    band.begin
+                );
             }
         }
     }

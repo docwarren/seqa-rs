@@ -18,7 +18,6 @@ use crate::indexes::constants::MAX_BLOCK_SIZE;
 use super::{chunk::Chunk, virtual_offset::VirtualOffset};
 
 pub fn optimize(chunks: Vec<Chunk>) -> Vec<Chunk> {
-
     if chunks.len() < 2 {
         return chunks; // No need to optimize if there's only one chunk
     }
@@ -46,5 +45,8 @@ pub fn optimize(chunks: Vec<Chunk>) -> Vec<Chunk> {
 }
 
 pub fn filter_chunks(chunks: Vec<Chunk>, min_offset: VirtualOffset) -> Vec<Chunk> {
-    chunks.into_iter().filter(|chunk| chunk.end_vp >= min_offset).collect()
+    chunks
+        .into_iter()
+        .filter(|chunk| chunk.end_vp >= min_offset)
+        .collect()
 }

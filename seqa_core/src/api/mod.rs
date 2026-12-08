@@ -13,9 +13,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-pub mod search_options;
 pub mod output_format;
-pub mod search;
-pub mod search_result;
-pub mod search_error;
 pub mod parsing_error;
+pub mod search;
+pub mod search_error;
+pub mod search_options;
+pub mod search_result;

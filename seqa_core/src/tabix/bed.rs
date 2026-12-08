@@ -59,7 +59,6 @@ pub struct BedLine {
 }
 
 impl BedLine {
-
     pub fn read_block_values(vals: &str) -> Result<Vec<u32>, ParsingError> {
         let tokens: Vec<&str> = vals.split(",").collect();
         let mut result = vec![];
@@ -232,7 +231,6 @@ impl Display for BedLine {
 }
 
 impl Feature for BedLine {
-
     fn coordinate(&self) -> Coordinate {
         Coordinate {
             chromosome: self.chromosome.clone(),

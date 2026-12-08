@@ -5,7 +5,7 @@ use crate::traits::to_lines::ToLines;
 pub struct BigWigHeader {}
 
 impl ToLines for BigWigHeader {
-    fn to_lines(&self) -> Vec<String>{
+    fn to_lines(&self) -> Vec<String> {
         get_header_lines(&BigwigData::COLUMNS, true)
     }
 }

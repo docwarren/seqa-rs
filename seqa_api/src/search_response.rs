@@ -15,9 +15,9 @@
 
 //! The `POST /search` response body.
 
+use seqa_core::ToLines;
 use seqa_core::api::search_options::SearchOptions;
 use seqa_core::api::search_result::SearchResult;
-use seqa_core::ToLines;
 use serde::{Deserialize, Serialize};
 
 /// Body of a successful `POST /search` response, shared by every backend.
@@ -48,7 +48,10 @@ impl SearchResponse {
     }
 }
 
-fn requested_header_lines(header: Option<Box<dyn ToLines>>, options: &SearchOptions) -> Vec<String> {
+fn requested_header_lines(
+    header: Option<Box<dyn ToLines>>,
+    options: &SearchOptions,
+) -> Vec<String> {
     let header_requested = options.include_header || options.header_only;
     match header {
         Some(header) if header_requested => header.to_lines(),

@@ -107,15 +107,17 @@ fn parse_genes(file_name: &str, contents: &str) -> Vec<GeneCoordinate> {
     contents
         .lines()
         .enumerate()
-        .map(|(index, line)| match line.split(',').collect::<Vec<_>>().as_slice() {
-            [chromosome, c_begin, c_end, symbol] => GeneCoordinate {
-                chromosome: chromosome.to_string(),
-                begin: parse_position(file_name, index, c_begin),
-                end: parse_position(file_name, index, c_end),
-                symbol: symbol.to_string(),
+        .map(
+            |(index, line)| match line.split(',').collect::<Vec<_>>().as_slice() {
+                [chromosome, c_begin, c_end, symbol] => GeneCoordinate {
+                    chromosome: chromosome.to_string(),
+                    begin: parse_position(file_name, index, c_begin),
+                    end: parse_position(file_name, index, c_end),
+                    symbol: symbol.to_string(),
+                },
+                _ => panic!("{file_name} line {}: expected 4 fields: {line}", index + 1),
             },
-            _ => panic!("{file_name} line {}: expected 4 fields: {line}", index + 1),
-        })
+        )
         .collect()
 }
 
@@ -124,16 +126,18 @@ fn parse_cytobands(file_name: &str, contents: &str) -> Vec<Cytoband> {
     contents
         .lines()
         .enumerate()
-        .map(|(index, line)| match line.split('\t').collect::<Vec<_>>().as_slice() {
-            [chromosome, c_begin, c_end, name, stain] => Cytoband {
-                chromosome: chromosome.to_string(),
-                begin: parse_position(file_name, index, c_begin),
-                end: parse_position(file_name, index, c_end),
-                name: name.to_string(),
-                stain: stain.to_string(),
+        .map(
+            |(index, line)| match line.split('\t').collect::<Vec<_>>().as_slice() {
+                [chromosome, c_begin, c_end, name, stain] => Cytoband {
+                    chromosome: chromosome.to_string(),
+                    begin: parse_position(file_name, index, c_begin),
+                    end: parse_position(file_name, index, c_end),
+                    name: name.to_string(),
+                    stain: stain.to_string(),
+                },
+                _ => panic!("{file_name} line {}: expected 5 fields: {line}", index + 1),
             },
-            _ => panic!("{file_name} line {}: expected 5 fields: {line}", index + 1),
-        })
+        )
         .collect()
 }
 

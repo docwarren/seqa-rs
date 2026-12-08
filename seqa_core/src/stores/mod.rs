@@ -87,15 +87,15 @@ impl StoreService {
         let (obj_scheme, _) = Self::get_obj_scheme_and_path(path)?;
 
         if scheme == "file" {
-             Ok("".to_string())
-        }
-        else if obj_scheme == ObjectStoreScheme::Http {
+            Ok("".to_string())
+        } else if obj_scheme == ObjectStoreScheme::Http {
             Ok(path.to_string())
-        }
-        else if scheme == "az" || (scheme == "http" || scheme == "https" && obj_scheme != ObjectStoreScheme::Http) {
-            let mut parts = url.path_segments().ok_or_else(|| StoreError::ValidationError(
-                "Invalid Azure or HTTP path".into(),
-            ))?;
+        } else if scheme == "az"
+            || (scheme == "http" || scheme == "https" && obj_scheme != ObjectStoreScheme::Http)
+        {
+            let mut parts = url
+                .path_segments()
+                .ok_or_else(|| StoreError::ValidationError("Invalid Azure or HTTP path".into()))?;
             if let Some(bucket) = parts.next() {
                 Ok(bucket.to_string())
             } else {
@@ -103,80 +103,62 @@ impl StoreService {
                     "Azure path missing bucket".into(),
                 ))
             }
-        }
-        else {
+        } else {
             let mut parts = path.split("://");
             if parts.clone().count() < 2 {
                 Err(StoreError::ValidationError("Invalid path".into()))
-            }
-            else {
+            } else {
                 Ok(parts.nth(1).unwrap().split('/').nth(0).unwrap().to_string())
             }
         }
     }
 
-    fn get_store_key_from_bucket(bucket: &str, kind: &ObjectStoreScheme) -> Result<String, StoreError> {
+    fn get_store_key_from_bucket(
+        bucket: &str,
+        kind: &ObjectStoreScheme,
+    ) -> Result<String, StoreError> {
         match kind {
-            ObjectStoreScheme::Local => {
-                Ok(format!("local-{}", bucket))
-            },
-            ObjectStoreScheme::AmazonS3 => {
-                Ok(format!("s3-{}", bucket))
-            },
-            ObjectStoreScheme::GoogleCloudStorage => {
-                Ok(format!("gc-{}", bucket))
-            },
-            ObjectStoreScheme::MicrosoftAzure => {
-                Ok(format!("az-{}", bucket))
-            }
-            ObjectStoreScheme::Http => {
-                Ok("http".to_string())
-            }
-            _ => {
-                Err(StoreError::ValidationError(
-                    "Unsupported store type".into(),
-                ))
-            }
+            ObjectStoreScheme::Local => Ok(format!("local-{}", bucket)),
+            ObjectStoreScheme::AmazonS3 => Ok(format!("s3-{}", bucket)),
+            ObjectStoreScheme::GoogleCloudStorage => Ok(format!("gc-{}", bucket)),
+            ObjectStoreScheme::MicrosoftAzure => Ok(format!("az-{}", bucket)),
+            ObjectStoreScheme::Http => Ok("http".to_string()),
+            _ => Err(StoreError::ValidationError("Unsupported store type".into())),
         }
     }
 
     fn get_store_cache(&'_ self) -> Result<MutexGuard<'_, StoreMap>, StoreError> {
         match self.stores.lock() {
             Ok(cache) => Ok(cache),
-            Err(_) => Err(StoreError::ValidationError(
-                "Store cache poisoned".into(),
-            ))
+            Err(_) => Err(StoreError::ValidationError("Store cache poisoned".into())),
         }
     }
 
     /// TODO: Fix this so that we dont pass the path and call it the bucket for http store.
     /// For HTTP stores bucket is actually the whole URL.
-    fn build_store(&self, bucket: &str, store_kind: &ObjectStoreScheme) -> Result<Arc<dyn ObjectStore>, StoreError> {
+    fn build_store(
+        &self,
+        bucket: &str,
+        store_kind: &ObjectStoreScheme,
+    ) -> Result<Arc<dyn ObjectStore>, StoreError> {
         match store_kind {
-            ObjectStoreScheme::Local => {
-                Ok(Arc::new(store::get_local_store()?))
-            },
-            ObjectStoreScheme::AmazonS3 => {
-                Ok(Arc::new(store::get_s3_store_from_bucket(bucket)?))
-            },
+            ObjectStoreScheme::Local => Ok(Arc::new(store::get_local_store()?)),
+            ObjectStoreScheme::AmazonS3 => Ok(Arc::new(store::get_s3_store_from_bucket(bucket)?)),
             ObjectStoreScheme::GoogleCloudStorage => {
                 Ok(Arc::new(store::get_gc_store_from_bucket(bucket)?))
-            },
+            }
             ObjectStoreScheme::MicrosoftAzure => {
                 Ok(Arc::new(store::get_azure_store_from_container(bucket)?))
             }
-            ObjectStoreScheme::Http => {
-                Ok(Arc::new(store::get_http_store(bucket)?))
-            }
-            _ => {
-                Err(StoreError::ValidationError(
-                    "Unsupported store type".into(),
-                ))
-            }
+            ObjectStoreScheme::Http => Ok(Arc::new(store::get_http_store(bucket)?)),
+            _ => Err(StoreError::ValidationError("Unsupported store type".into())),
         }
     }
 
-    pub(crate) fn get_or_create_store(&self, path: &str) -> Result<Arc<dyn ObjectStore>, StoreError> {
+    pub(crate) fn get_or_create_store(
+        &self,
+        path: &str,
+    ) -> Result<Arc<dyn ObjectStore>, StoreError> {
         let abs_path = Self::get_absolute_path(path)?;
         let bucket = Self::get_bucket_from_path(&abs_path)?;
         let (store_kind, _) = Self::get_obj_scheme_and_path(&abs_path)?;
@@ -199,7 +181,11 @@ impl StoreService {
     /// # Errors
     ///
     /// Returns [`StoreError`] on path normalisation failure or storage I/O errors.
-    pub(crate) async fn get_range(&self, path: &str, range: Range<u64>) -> Result<Vec<u8>, StoreError> {
+    pub(crate) async fn get_range(
+        &self,
+        path: &str,
+        range: Range<u64>,
+    ) -> Result<Vec<u8>, StoreError> {
         let size = self.get_file_size(path).await?;
         let clamped = clamp_range_to_size(&range, size);
         if clamped.is_empty() {
@@ -218,7 +204,11 @@ impl StoreService {
     /// # Errors
     ///
     /// Returns [`StoreError`] on path normalisation failure or storage I/O errors.
-    pub(crate) async fn get_ranges(&self, path: &str, ranges: &[Range<u64>]) -> Result<Vec<Vec<u8>>, StoreError> {
+    pub(crate) async fn get_ranges(
+        &self,
+        path: &str,
+        ranges: &[Range<u64>],
+    ) -> Result<Vec<Vec<u8>>, StoreError> {
         let size = self.get_file_size(path).await?;
         let clamped = clamp_ranges_to_size(ranges, size);
         let non_empty = select_non_empty_ranges(&clamped);
@@ -226,10 +216,19 @@ impl StoreService {
         Ok(place_in_request_order(&clamped, fetched))
     }
 
-    async fn fetch_ranges(&self, path: &str, ranges: &[Range<u64>]) -> Result<Vec<Vec<u8>>, StoreError> {
+    async fn fetch_ranges(
+        &self,
+        path: &str,
+        ranges: &[Range<u64>],
+    ) -> Result<Vec<Vec<u8>>, StoreError> {
         let (_, url) = Self::get_obj_scheme_and_path(path)?;
         let store = self.get_or_create_store(path)?;
-        Ok(store.get_ranges(&url, ranges).await?.iter().map(|r| r.to_vec()).collect())
+        Ok(store
+            .get_ranges(&url, ranges)
+            .await?
+            .iter()
+            .map(|r| r.to_vec())
+            .collect())
     }
 
     pub(crate) fn get_absolute_path(path: &str) -> Result<String, StoreError> {
@@ -241,11 +240,11 @@ impl StoreService {
             abs_path = match abs_path_buf.to_str() {
                 Some(p) => {
                     format!("file://{}", p)
-                },
+                }
                 None => {
                     return Err(StoreError::ValidationError(
                         "Could not convert path to string".into(),
-                    ))
+                    ));
                 }
             };
         }
@@ -254,30 +253,24 @@ impl StoreService {
 
     /// Get file path
     /// Gets a Path object from the string supplied.
-    pub(crate) fn get_obj_scheme_and_path(path: &str) -> Result<(ObjectStoreScheme, ObjectStorePath), StoreError> {
+    pub(crate) fn get_obj_scheme_and_path(
+        path: &str,
+    ) -> Result<(ObjectStoreScheme, ObjectStorePath), StoreError> {
         let url = Url::parse(path)?;
 
         match ObjectStoreScheme::parse(&url) {
-            Ok((scheme, path)) => {
-                match scheme {
-                    ObjectStoreScheme::MicrosoftAzure if url.scheme() == "az" => {
-                        Ok((scheme, Self::strip_azure_container(&path)))
-                    }
-                    ObjectStoreScheme::MicrosoftAzure => { Ok((scheme, path)) }
-                    ObjectStoreScheme::AmazonS3 => { Ok((scheme, path)) }
-                    ObjectStoreScheme::GoogleCloudStorage => { Ok((scheme, path)) }
-                    ObjectStoreScheme::Http => { Ok((scheme, path)) }
-                    ObjectStoreScheme::Local => { Ok((scheme, path)) }
-                    _ => {
-                        Err(StoreError::ValidationError(
-                            "Unsupported store type".into(),
-                        ))
-                    }
+            Ok((scheme, path)) => match scheme {
+                ObjectStoreScheme::MicrosoftAzure if url.scheme() == "az" => {
+                    Ok((scheme, Self::strip_azure_container(&path)))
                 }
+                ObjectStoreScheme::MicrosoftAzure => Ok((scheme, path)),
+                ObjectStoreScheme::AmazonS3 => Ok((scheme, path)),
+                ObjectStoreScheme::GoogleCloudStorage => Ok((scheme, path)),
+                ObjectStoreScheme::Http => Ok((scheme, path)),
+                ObjectStoreScheme::Local => Ok((scheme, path)),
+                _ => Err(StoreError::ValidationError("Unsupported store type".into())),
             },
-            Err(e) => {
-                Err(StoreError::ObjectStoreUriParseError(e.to_string()))
-            }
+            Err(e) => Err(StoreError::ObjectStoreUriParseError(e.to_string())),
         }
     }
 
@@ -460,9 +453,11 @@ impl StoreService {
         }
 
         entries.sort_by(|a, b| {
-            b.is_directory
-                .cmp(&a.is_directory)
-                .then_with(|| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()))
+            b.is_directory.cmp(&a.is_directory).then_with(|| {
+                a.name
+                    .to_ascii_lowercase()
+                    .cmp(&b.name.to_ascii_lowercase())
+            })
         });
 
         Ok(entries)
@@ -476,11 +471,18 @@ fn clamp_range_to_size(range: &Range<u64>, size: u64) -> Range<u64> {
 }
 
 fn clamp_ranges_to_size(ranges: &[Range<u64>], size: u64) -> Vec<Range<u64>> {
-    ranges.iter().map(|range| clamp_range_to_size(range, size)).collect()
+    ranges
+        .iter()
+        .map(|range| clamp_range_to_size(range, size))
+        .collect()
 }
 
 fn select_non_empty_ranges(ranges: &[Range<u64>]) -> Vec<Range<u64>> {
-    ranges.iter().filter(|range| !range.is_empty()).cloned().collect()
+    ranges
+        .iter()
+        .filter(|range| !range.is_empty())
+        .cloned()
+        .collect()
 }
 
 /// Pairs `fetched` (one buffer per non-empty range) back up with `ranges`, giving
@@ -547,10 +549,7 @@ mod tests {
             StoreService::to_uri("s3://my-bucket", "data/x.bam"),
             "s3://my-bucket/data/x.bam"
         );
-        assert_eq!(
-            StoreService::to_uri("gs://b", "x.bam"),
-            "gs://b/x.bam"
-        );
+        assert_eq!(StoreService::to_uri("gs://b", "x.bam"), "gs://b/x.bam");
         assert_eq!(
             StoreService::to_uri("az://genreblobs/genre-test-data", "density.bw"),
             "az://genreblobs/genre-test-data/density.bw"
@@ -661,7 +660,8 @@ mod tests {
     #[test]
     fn get_canonical_path_s3() {
         let path = "s3://com.gmail.docarw/test_data/density.bw";
-        let (_, canonical) = StoreService::get_obj_scheme_and_path(path).expect("Failed to get canonical path");
+        let (_, canonical) =
+            StoreService::get_obj_scheme_and_path(path).expect("Failed to get canonical path");
         assert_eq!(canonical.as_ref(), "test_data/density.bw");
     }
 
@@ -686,7 +686,10 @@ mod tests {
     }
 
     fn read_mock_vcf_bytes() -> Vec<u8> {
-        let path = format!("{}/mock_data/NA12878.gatk.cnv.vcf.gz", env!("CARGO_MANIFEST_DIR"));
+        let path = format!(
+            "{}/mock_data/NA12878.gatk.cnv.vcf.gz",
+            env!("CARGO_MANIFEST_DIR")
+        );
         std::fs::read(path).unwrap()
     }
 
@@ -704,7 +707,10 @@ mod tests {
         let expected = read_mock_vcf_bytes();
         let size = expected.len() as u64;
         let begin = size - 10;
-        let data = service.get_range(&mock_vcf_uri(), begin..size + 1000).await.unwrap();
+        let data = service
+            .get_range(&mock_vcf_uri(), begin..size + 1000)
+            .await
+            .unwrap();
         assert_eq!(data, expected[begin as usize..]);
     }
 
@@ -712,8 +718,14 @@ mod tests {
     async fn get_range_beginning_at_or_past_end_of_file_is_empty() {
         let service = StoreService::new();
         let size = read_mock_vcf_bytes().len() as u64;
-        let at_end = service.get_range(&mock_vcf_uri(), size..size + 10).await.unwrap();
-        let past_end = service.get_range(&mock_vcf_uri(), size + 5..size + 10).await.unwrap();
+        let at_end = service
+            .get_range(&mock_vcf_uri(), size..size + 10)
+            .await
+            .unwrap();
+        let past_end = service
+            .get_range(&mock_vcf_uri(), size + 5..size + 10)
+            .await
+            .unwrap();
         assert!(at_end.is_empty());
         assert!(past_end.is_empty());
     }

@@ -30,5 +30,5 @@ pub enum VariantType {
     SvInv,
     SvBnd,
     SvCtx,
-    SvCpx
+    SvCpx,
 }

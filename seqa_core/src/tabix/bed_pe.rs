@@ -152,7 +152,6 @@ impl Display for BedpeLine {
 }
 
 impl Feature for BedpeLine {
-
     fn coordinate(&self) -> Coordinate {
         Coordinate {
             chromosome: self.chromosome1.clone(),

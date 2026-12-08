@@ -13,8 +13,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use seqa_core::api::output_format::OutputFormat;
 use seqa_api::search_request::{SearchRequest, SearchRequestError};
+use seqa_core::api::output_format::OutputFormat;
 
 fn parse_request(json: &str) -> SearchRequest {
     serde_json::from_str(json).unwrap()
@@ -35,7 +35,8 @@ fn deserializes_snake_case_fields() {
 
 #[test]
 fn optional_fields_default_to_none() {
-    let request = parse_request(r#"{"path": "s3://bucket/file.bam", "coordinates": ["chr1:1-10"]}"#);
+    let request =
+        parse_request(r#"{"path": "s3://bucket/file.bam", "coordinates": ["chr1:1-10"]}"#);
     assert_eq!(request.with_header, None);
     assert_eq!(request.only_header, None);
     assert_eq!(request.index_path, None);
@@ -69,14 +70,16 @@ fn rejects_empty_coordinates() {
 
 #[test]
 fn rejects_unparseable_coordinate() {
-    let request = parse_request(r#"{"path": "s3://bucket/file.vcf.gz", "coordinates": ["chr1:z-q"]}"#);
+    let request =
+        parse_request(r#"{"path": "s3://bucket/file.vcf.gz", "coordinates": ["chr1:z-q"]}"#);
     let error = request.to_search_options().unwrap_err();
     assert!(matches!(error, SearchRequestError::InvalidCoordinates(_)));
 }
 
 #[test]
 fn rejects_unsupported_extension() {
-    let request = parse_request(r#"{"path": "s3://bucket/file.xyz", "coordinates": ["chr1:1-10"]}"#);
+    let request =
+        parse_request(r#"{"path": "s3://bucket/file.xyz", "coordinates": ["chr1:1-10"]}"#);
     let error = request.to_search_options().unwrap_err();
     assert!(matches!(error, SearchRequestError::UnsupportedFileType(_)));
 }
@@ -101,7 +104,8 @@ fn rejects_string_output_format() {
 
 #[test]
 fn infers_format_and_index_from_extension() {
-    let request = parse_request(r#"{"path": "s3://bucket/file.vcf.gz", "coordinates": ["chr1:1-10"]}"#);
+    let request =
+        parse_request(r#"{"path": "s3://bucket/file.vcf.gz", "coordinates": ["chr1:1-10"]}"#);
     let options = request.to_search_options().unwrap();
     assert_eq!(options.output_format, OutputFormat::VCF);
     assert_eq!(options.index_path, "s3://bucket/file.vcf.gz.tbi");
@@ -136,7 +140,8 @@ fn index_path_replaces_inferred_index() {
 
 #[test]
 fn header_flags_default_to_false() {
-    let request = parse_request(r#"{"path": "s3://bucket/file.vcf.gz", "coordinates": ["chr1:1-10"]}"#);
+    let request =
+        parse_request(r#"{"path": "s3://bucket/file.vcf.gz", "coordinates": ["chr1:1-10"]}"#);
     let options = request.to_search_options().unwrap();
     assert!(!options.include_header);
     assert!(!options.header_only);

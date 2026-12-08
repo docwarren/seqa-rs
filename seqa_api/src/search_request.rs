@@ -104,10 +104,15 @@ impl SearchRequest {
     }
 }
 
-fn check_output_format(options: &SearchOptions, output_format: &str) -> Result<(), SearchRequestError> {
+fn check_output_format(
+    options: &SearchOptions,
+    output_format: &str,
+) -> Result<(), SearchRequestError> {
     let resolved_name = options.output_format.to_string().to_lowercase();
     if resolved_name == output_format.to_lowercase() {
         return Ok(());
     }
-    Err(SearchRequestError::UnknownOutputFormat(output_format.to_string()))
+    Err(SearchRequestError::UnknownOutputFormat(
+        output_format.to_string(),
+    ))
 }

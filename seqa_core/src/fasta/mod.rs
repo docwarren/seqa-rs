@@ -1,2 +1,2 @@
-pub mod fasta_search;
 pub mod fai;
+pub mod fasta_search;

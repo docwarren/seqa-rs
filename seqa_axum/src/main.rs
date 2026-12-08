@@ -27,6 +27,8 @@ use seqa_api::notes::notes_error::NotesError;
 use seqa_api::notes::{self, ReadNoteRequest, ReadNoteResponse, SaveNoteRequest};
 use seqa_api::search_request::SearchRequest;
 use seqa_api::search_response::SearchResponse;
+use seqa_core::BamHeader;
+use seqa_core::TabixHeader;
 use seqa_core::api::output_format::OutputFormat;
 use seqa_core::api::search::search_features;
 use seqa_core::api::search_options::SearchOptions;
@@ -35,7 +37,6 @@ use seqa_core::models::gene_coordinate::GeneCoordinate;
 use seqa_core::reference_data;
 use seqa_core::stores::buckets::{CloudBackend, list_buckets as list_cloud_buckets};
 use seqa_core::stores::{DirectoryEntry, StoreService};
-use seqa_core::TabixHeader;
 use seqa_core::utils::{FileFormat, supported_formats};
 use serde::Serialize;
 use std::any::Any;
@@ -43,7 +44,6 @@ use std::sync::Arc;
 use thiserror::Error;
 use tower_http::cors::CorsLayer;
 use tower_http::normalize_path::NormalizePath;
-use seqa_core::BamHeader;
 
 pub mod cache;
 
@@ -206,9 +206,7 @@ async fn get_gene_symbols(
     Json(reference_data::gene_coordinates(&genome, &source))
 }
 
-async fn get_cytobands(
-    Path((genome, chromosome)): Path<(String, String)>,
-) -> Json<Vec<Cytoband>> {
+async fn get_cytobands(Path((genome, chromosome)): Path<(String, String)>) -> Json<Vec<Cytoband>> {
     Json(reference_data::cytobands(&genome, &chromosome))
 }
 
@@ -403,7 +401,10 @@ mod tests {
         let response = app().oneshot(req).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_string(response).await;
-        assert!(body.contains(r#""coordinates":["chr1:116549","chr1:1-2"]"#), "{body}");
+        assert!(
+            body.contains(r#""coordinates":["chr1:116549","chr1:1-2"]"#),
+            "{body}"
+        );
         // lines is the last field: one list per coordinate, the second region has no variants
         assert!(body.contains(r"chr1\t116549"));
         assert!(body.ends_with(r#"],[]]}"#));
@@ -472,7 +473,8 @@ mod tests {
             .iter()
             .map(|file_name| format!("{directory}{file_name}"))
             .collect();
-        let _cleanup: Vec<DeleteOnDrop> = paths.iter().map(|path| DeleteOnDrop::new(path)).collect();
+        let _cleanup: Vec<DeleteOnDrop> =
+            paths.iter().map(|path| DeleteOnDrop::new(path)).collect();
         for path in &paths {
             let saved = send(save_note_request(path, HELLO_WORLD_BASE64)).await;
             assert_eq!(saved.status(), StatusCode::NO_CONTENT);
@@ -758,7 +760,10 @@ mod tests {
         let bands: serde_json::Value = serde_json::from_str(&body).unwrap();
         let bands = bands.as_array().unwrap();
         assert!(!bands.is_empty());
-        assert!(bands.iter().all(|band| band["chromosome"] == "chr1"), "{body}");
+        assert!(
+            bands.iter().all(|band| band["chromosome"] == "chr1"),
+            "{body}"
+        );
     }
 
     #[tokio::test]
@@ -802,13 +807,20 @@ mod tests {
 
     #[tokio::test]
     async fn test_read_local_note() {
-        let response = send(read_note_request("file:///home/user/analysis/notes/today.txt")).await;
+        let response = send(read_note_request(
+            "file:///home/user/analysis/notes/today.txt",
+        ))
+        .await;
         assert_json_error(response, StatusCode::BAD_REQUEST).await;
     }
 
     #[tokio::test]
     async fn test_save_scheme_less_note() {
-        let response = send(save_note_request("/analysis/notes/today.txt", HELLO_WORLD_BASE64)).await;
+        let response = send(save_note_request(
+            "/analysis/notes/today.txt",
+            HELLO_WORLD_BASE64,
+        ))
+        .await;
         assert_json_error(response, StatusCode::BAD_REQUEST).await;
     }
 
@@ -855,7 +867,10 @@ mod tests {
     }
 
     mod http_parity {
-        include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/http_parity.rs"));
+        include!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../tests/http_parity.rs"
+        ));
     }
 
     use http_parity::{DeleteOnDrop, ObservedResponse, ParityRequest};
@@ -926,7 +941,10 @@ mod tests {
             .unwrap();
         let response = send(request).await;
         assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(response.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], dev_origin);
+        assert_eq!(
+            response.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN],
+            dev_origin
+        );
     }
 
     #[tokio::test]
@@ -966,7 +984,8 @@ mod tests {
     async fn parity_concurrent_note_saves_on_one_service() {
         let service = app();
         let paths = http_parity::concurrent_note_paths("axum", 8);
-        let _cleanup: Vec<DeleteOnDrop> = paths.iter().map(|path| DeleteOnDrop::new(path)).collect();
+        let _cleanup: Vec<DeleteOnDrop> =
+            paths.iter().map(|path| DeleteOnDrop::new(path)).collect();
         let mut saves = JoinSet::new();
         for path in &paths {
             let request = http_parity::save_note_request(path, http_parity::EVERY_BYTE_BASE64);
@@ -975,7 +994,12 @@ mod tests {
             saves.spawn(async move { service.oneshot(http_request).await.unwrap().status() });
         }
         let statuses = saves.join_all().await;
-        assert!(statuses.iter().all(|status| *status == StatusCode::NO_CONTENT), "{statuses:?}");
+        assert!(
+            statuses
+                .iter()
+                .all(|status| *status == StatusCode::NO_CONTENT),
+            "{statuses:?}"
+        );
         for path in &paths {
             let data = http_parity::read_note_with_core(path).await;
             assert_eq!(data, http_parity::EVERY_BYTE_BASE64, "{path}");

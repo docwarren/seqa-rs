@@ -60,7 +60,14 @@ fn get_tag_uc_value(bytes: &[u8], i: usize) -> Result<(String, usize), String> {
 
 fn get_tag_s_value(bytes: &[u8], i: usize) -> Result<(String, usize), String> {
     if i + 2 <= bytes.len() {
-        let val_str = format!("{}", i16::from_le_bytes(bytes[i..i + 2].try_into().map_err(|e| format!("Invalid i16: {}", e))?));
+        let val_str = format!(
+            "{}",
+            i16::from_le_bytes(
+                bytes[i..i + 2]
+                    .try_into()
+                    .map_err(|e| format!("Invalid i16: {}", e))?
+            )
+        );
         Ok((val_str, i + 2))
     } else {
         Err("Invalid index".into())
@@ -69,7 +76,14 @@ fn get_tag_s_value(bytes: &[u8], i: usize) -> Result<(String, usize), String> {
 
 fn get_tag_us_value(bytes: &[u8], i: usize) -> Result<(String, usize), String> {
     if i + 2 <= bytes.len() {
-        let val_str = format!("{}", u16::from_le_bytes(bytes[i..i + 2].try_into().map_err(|e| format!("Invalid u16: {}", e))?));
+        let val_str = format!(
+            "{}",
+            u16::from_le_bytes(
+                bytes[i..i + 2]
+                    .try_into()
+                    .map_err(|e| format!("Invalid u16: {}", e))?
+            )
+        );
         Ok((val_str, i + 2))
     } else {
         Err("Invalid index".into())
@@ -78,7 +92,14 @@ fn get_tag_us_value(bytes: &[u8], i: usize) -> Result<(String, usize), String> {
 
 fn get_tag_i_value(bytes: &[u8], i: usize) -> Result<(String, usize), String> {
     if i + 4 <= bytes.len() {
-        let val_str = format!("{}", i32::from_le_bytes(bytes[i..i + 4].try_into().map_err(|e| format!("Invalid i32: {}", e))?));
+        let val_str = format!(
+            "{}",
+            i32::from_le_bytes(
+                bytes[i..i + 4]
+                    .try_into()
+                    .map_err(|e| format!("Invalid i32: {}", e))?
+            )
+        );
         Ok((val_str, i + 4))
     } else {
         Err("Invalid index".into())
@@ -87,7 +108,14 @@ fn get_tag_i_value(bytes: &[u8], i: usize) -> Result<(String, usize), String> {
 
 fn get_tag_ui_value(bytes: &[u8], i: usize) -> Result<(String, usize), String> {
     if i + 4 <= bytes.len() {
-        let val_str = format!("{}", u32::from_le_bytes(bytes[i..i + 4].try_into().map_err(|e| format!("Invalid u32: {}", e))?));
+        let val_str = format!(
+            "{}",
+            u32::from_le_bytes(
+                bytes[i..i + 4]
+                    .try_into()
+                    .map_err(|e| format!("Invalid u32: {}", e))?
+            )
+        );
         Ok((val_str, i + 4))
     } else {
         Err("Invalid index".into())
@@ -96,7 +124,14 @@ fn get_tag_ui_value(bytes: &[u8], i: usize) -> Result<(String, usize), String> {
 
 fn get_tag_f_value(bytes: &[u8], i: usize) -> Result<(String, usize), String> {
     if i + 4 <= bytes.len() {
-        let val_str = format!("{}", f32::from_le_bytes(bytes[i..i + 4].try_into().map_err(|e| format!("Invalid f32: {}", e))?));
+        let val_str = format!(
+            "{}",
+            f32::from_le_bytes(
+                bytes[i..i + 4]
+                    .try_into()
+                    .map_err(|e| format!("Invalid f32: {}", e))?
+            )
+        );
         Ok((val_str, i + 4))
     } else {
         Err("Invalid index".into())
@@ -121,7 +156,11 @@ fn get_tag_h_value(bytes: &[u8], i: usize) -> Result<(String, usize), String> {
     Ok((value, end + 1)) // +1 to skip the null terminator
 }
 
-pub fn map_tag_type_to_result(bytes: &[u8], i: usize, value_type: u8) -> Result<(String, usize), String> {
+pub fn map_tag_type_to_result(
+    bytes: &[u8],
+    i: usize,
+    value_type: u8,
+) -> Result<(String, usize), String> {
     match value_type {
         b'A' => get_tag_ua_value(bytes, i),
         b'c' => get_tag_c_value(bytes, i),
@@ -343,13 +382,16 @@ pub fn get_tag_value(bytes: &[u8], mut i: usize) -> Result<(String, usize), Stri
     let value_type = bytes[i];
     i += 1;
 
-
     let (result, i) = match value_type {
         b'B' => {
             let val_type = bytes[i];
             i += 1;
 
-            let count = i32::from_le_bytes(bytes[i..i + 4].try_into().map_err(|e| format!("Invalid count: {}", e))?);
+            let count = i32::from_le_bytes(
+                bytes[i..i + 4]
+                    .try_into()
+                    .map_err(|e| format!("Invalid count: {}", e))?,
+            );
             i += 4;
 
             let mut values = Vec::new();

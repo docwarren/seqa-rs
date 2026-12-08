@@ -13,10 +13,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use crate::api::parsing_error::ParsingError;
 use crate::api::search_error::SearchError;
+use crate::byte_util::{read_i32, read_slice, read_u32, read_u64};
 use crate::codecs::bgzip;
 use crate::indexes::bin;
 use crate::indexes::chr_idx::ChrIdx;
@@ -24,7 +23,8 @@ use crate::indexes::chunk::Chunk;
 use crate::indexes::virtual_offset::VirtualOffset;
 use crate::stores::StoreService;
 use crate::traits::sam_index::SamIndex;
-use crate::byte_util::{ read_i32, read_slice, read_u32, read_u64 };
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TabixIndex {
@@ -40,7 +40,7 @@ pub struct TabixIndex {
     pub(crate) names: Vec<String>,
     pub(crate) references: Vec<ChrIdx>,
     pub(crate) n_no_coor: u64,
-    pub(crate) first_feature_offset: VirtualOffset
+    pub(crate) first_feature_offset: VirtualOffset,
 }
 
 impl Default for TabixIndex {
@@ -82,27 +82,25 @@ impl TabixIndex {
         idx_path: &str,
         no_cache: bool,
     ) -> Result<Self, SearchError> {
-        let bytes = crate::indexes::index_cache::get_or_download_index(
-            store_service,
-            idx_path,
-            no_cache)
-            .await
-            .map_err(|e| SearchError::ReadError {
-                path: idx_path.to_string(),
-                source: e
-            })?;
+        let bytes =
+            crate::indexes::index_cache::get_or_download_index(store_service, idx_path, no_cache)
+                .await
+                .map_err(|e| SearchError::ReadError {
+                    path: idx_path.to_string(),
+                    source: e,
+                })?;
         TabixIndex::from_compressed_bytes(bytes, idx_path)
     }
 
     pub fn from_compressed_bytes(bytes: Vec<u8>, file_path: &str) -> Result<Self, SearchError> {
         let block_sizes = bgzip::from_bytes(&bytes).map_err(|e| SearchError::CodecError {
             source: e,
-            path: file_path.to_string()
+            path: file_path.to_string(),
         })?;
-        let decompressed = bgzip::decompress(&block_sizes, &bytes)
-            .map_err(|e| SearchError::CodecError {
+        let decompressed =
+            bgzip::decompress(&block_sizes, &bytes).map_err(|e| SearchError::CodecError {
                 source: e,
-                path: file_path.to_string()
+                path: file_path.to_string(),
             })?;
         Ok(TabixIndex::from_bytes(decompressed)?)
     }
@@ -141,7 +139,9 @@ impl TabixIndex {
             .map(|s| s.to_string())
             .collect();
 
-        if let Some(last) = tabix.names.last() && last.is_empty() {
+        if let Some(last) = tabix.names.last()
+            && last.is_empty()
+        {
             tabix.names.pop();
         }
 
@@ -176,9 +176,7 @@ impl TabixIndex {
                 for _ in 0..n_chunk {
                     let chunk_bytes = read_slice(&bytes, i, 16)?;
                     let chunk = Chunk::from_bytes(chunk_bytes, tabix_bin.bin)
-                        .map_err(|e| ParsingError::ChunkError {
-                            source: e,
-                        })?;
+                        .map_err(|e| ParsingError::ChunkError { source: e })?;
                     i += 16;
                     chunks.push(chunk);
 
@@ -221,7 +219,6 @@ impl TabixIndex {
 }
 
 impl SamIndex for TabixIndex {}
-
 
 #[cfg(test)]
 mod tests {

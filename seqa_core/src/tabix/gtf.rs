@@ -70,7 +70,7 @@ impl FromBytes for GtfLine {
                 score,
                 strand: strand.map(|s| s.to_string()),
                 frame,
-                attributes: tokens[8].to_string()
+                attributes: tokens[8].to_string(),
             },
             bytes.len(),
         ))
@@ -100,7 +100,6 @@ impl std::fmt::Display for GtfLine {
 }
 
 impl crate::traits::feature::Feature for GtfLine {
-
     fn coordinate(&self) -> Coordinate {
         Coordinate {
             chromosome: self.chromosome.clone(),
@@ -158,5 +157,4 @@ mod test {
         assert!(display.contains("transcript_id \"NR_130745\""));
         assert!(display.contains("exon_number \"1\""));
     }
-
 }

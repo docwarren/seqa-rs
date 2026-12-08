@@ -13,8 +13,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 use crate::api::parsing_error::ParsingError;
-use crate::bam::cigar::Cigar;
 use crate::bam::bam_header::header::BamHeader;
+use crate::bam::cigar::Cigar;
 use crate::bam::qual::Qual;
 use crate::bam::seq::Seq;
 use crate::bam::tags::Tags;
@@ -418,7 +418,6 @@ impl Display for Read {
 }
 
 impl Feature for Read {
-
     fn coordinate(&self) -> Coordinate {
         Coordinate {
             chromosome: self.ref_id.to_string(),
@@ -460,7 +459,10 @@ mod init_mock_ref_tests {
     #[test]
     fn test_consecutive_mismatches_with_zero_counts() {
         let mock_ref = Read::init_mock_ref("46G0G0T0T0A49");
-        assert_eq!(mock_ref, "----------------------------------------------GGTTA-------------------------------------------------");
+        assert_eq!(
+            mock_ref,
+            "----------------------------------------------GGTTA-------------------------------------------------"
+        );
     }
 }
 

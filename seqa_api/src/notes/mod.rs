@@ -17,11 +17,11 @@
 
 pub mod notes_error;
 
-use seqa_core::stores::StoreService;
-use seqa_core::stores::error::StoreError;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use notes_error::NotesError;
+use seqa_core::stores::StoreService;
+use seqa_core::stores::error::StoreError;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -144,7 +144,10 @@ fn check_inside_notes_directory(url: &Url, path: &str) -> Result<(), NotesError>
 }
 
 fn object_path_segments(url: &Url) -> Vec<&str> {
-    let mut segments: Vec<&str> = url.path_segments().map(Iterator::collect).unwrap_or_default();
+    let mut segments: Vec<&str> = url
+        .path_segments()
+        .map(Iterator::collect)
+        .unwrap_or_default();
     if url.scheme() == AZURE_SCHEME && !segments.is_empty() {
         segments.remove(0);
     }

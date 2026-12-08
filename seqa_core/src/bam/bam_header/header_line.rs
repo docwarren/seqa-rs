@@ -12,9 +12,9 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+use crate::api::parsing_error::ParsingError;
 use serde::{Deserialize, Serialize};
 use std::fmt::Display;
-use crate::api::parsing_error::ParsingError;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HeaderLine {
@@ -28,16 +28,19 @@ impl HeaderLine {
         if tokens.is_empty() {
             return Err(ParsingError::InvalidHeaderLine {
                 reason: "Empty header line".to_string(),
-                line: line.to_string()
+                line: line.to_string(),
             });
         }
         let code = tokens[0].to_string();
         let mut tags = Vec::new();
         for token in tokens.iter().skip(1) {
-            let (key, value) = token.split_once(':').ok_or_else(|| ParsingError::InvalidHeaderLine {
-                reason: "Invalid bam header line".to_string(),
-                line: line.to_string()
-            })?;
+            let (key, value) =
+                token
+                    .split_once(':')
+                    .ok_or_else(|| ParsingError::InvalidHeaderLine {
+                        reason: "Invalid bam header line".to_string(),
+                        line: line.to_string(),
+                    })?;
             tags.push((key.to_string(), value.to_string()));
         }
         Ok(HeaderLine { code, tags })

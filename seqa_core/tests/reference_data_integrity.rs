@@ -21,7 +21,9 @@ use seqa_core::reference_data::{cytobands, gene_coordinates};
 
 const MINIMUM_GENES_PER_DATASET: usize = 40_000;
 
-const STAINS: [&str; 8] = ["gneg", "gpos25", "gpos50", "gpos75", "gpos100", "acen", "gvar", "stalk"];
+const STAINS: [&str; 8] = [
+    "gneg", "gpos25", "gpos50", "gpos75", "gpos100", "acen", "gvar", "stalk",
+];
 
 /// `chr1`–`chr22`, `chrX` and `chrY`.
 fn main_chromosomes() -> Vec<String> {
@@ -36,7 +38,12 @@ fn gene_datasets_pass_integrity_checks() {
     let mut gene_chromosomes = main_chromosomes();
     gene_chromosomes.push("chrM".to_string());
 
-    for (genome, source) in [("hg38", "refseq"), ("hg19", "refseq"), ("hg38", "gencode"), ("hg19", "gencode")] {
+    for (genome, source) in [
+        ("hg38", "refseq"),
+        ("hg19", "refseq"),
+        ("hg38", "gencode"),
+        ("hg19", "gencode"),
+    ] {
         let genes = gene_coordinates(genome, source);
         assert!(
             genes.len() >= MINIMUM_GENES_PER_DATASET,
@@ -52,7 +59,10 @@ fn gene_datasets_pass_integrity_checks() {
                 gene.end,
                 gene.symbol
             );
-            assert!(gene_chromosomes.contains(&gene.chromosome), "unexpected chromosome in {row}");
+            assert!(
+                gene_chromosomes.contains(&gene.chromosome),
+                "unexpected chromosome in {row}"
+            );
             assert!(!gene.symbol.is_empty(), "empty symbol in {row}");
             assert!(gene.begin >= 1, "begin below 1 in {row}");
             assert!(gene.begin <= gene.end, "begin after end in {row}");
@@ -74,7 +84,10 @@ fn cytoband_datasets_pass_integrity_checks() {
                     band.chromosome, band.begin, band.end, band.name, band.stain
                 );
                 assert!(band.begin < band.end, "begin not before end in {row}");
-                assert!(STAINS.contains(&band.stain.as_str()), "unknown stain in {row}");
+                assert!(
+                    STAINS.contains(&band.stain.as_str()),
+                    "unknown stain in {row}"
+                );
                 assert_eq!(
                     band.begin, previous_end,
                     "gap or overlap before {row}: previous band ended at {previous_end}"
@@ -111,12 +124,24 @@ fn contig_files_have_25_positive_lengths() {
         let contents = std::fs::read_to_string(&path)
             .unwrap_or_else(|error| panic!("failed to read {path}: {error}"));
         let lines: Vec<&str> = contents.lines().collect();
-        assert_eq!(lines.len(), 25, "{genome}.contigs.txt has {} lines, expected 25", lines.len());
+        assert_eq!(
+            lines.len(),
+            25,
+            "{genome}.contigs.txt has {} lines, expected 25",
+            lines.len()
+        );
         for (index, line) in lines.iter().enumerate() {
-            let length: u32 = line
-                .parse()
-                .unwrap_or_else(|_| panic!("{genome}.contigs.txt line {}: not an integer: {line:?}", index + 1));
-            assert!(length > 0, "{genome}.contigs.txt line {}: length is zero", index + 1);
+            let length: u32 = line.parse().unwrap_or_else(|_| {
+                panic!(
+                    "{genome}.contigs.txt line {}: not an integer: {line:?}",
+                    index + 1
+                )
+            });
+            assert!(
+                length > 0,
+                "{genome}.contigs.txt line {}: length is zero",
+                index + 1
+            );
         }
     }
 }

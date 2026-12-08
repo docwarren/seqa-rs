@@ -28,7 +28,6 @@ fn read_leaf_nodes(
     start_offset: usize,
     count: usize,
     key_size: u32,
-
 ) -> Result<(Vec<ChrTreeChild>, usize), ParsingError> {
     if bytes.len() < start_offset + count * 8 {
         return Err(ParsingError::InsufficientBytes);
@@ -37,9 +36,8 @@ fn read_leaf_nodes(
     let mut nodes: Vec<ChrTreeChild> = Vec::new();
     let mut bytes_read = 0;
     let mut offset = start_offset;
-    
-    for _ in 0..count {
 
+    for _ in 0..count {
         let (item, next_bytes_read) = ChrTreeLeaf::from_bytes(bytes, offset, key_size)?;
         nodes.push(ChrTreeChild::Leaf(item));
         offset += next_bytes_read;
@@ -53,9 +51,7 @@ fn read_non_leaf_nodes(
     start_offset: usize,
     count: usize,
     key_size: u32,
-
 ) -> Result<(Vec<ChrTreeChild>, usize), ParsingError> {
-
     if bytes.len() < start_offset + count * 12 {
         return Err(ParsingError::InsufficientBytes);
     }
@@ -65,7 +61,6 @@ fn read_non_leaf_nodes(
     let mut bytes_read = 0;
 
     for _ in 0..count {
-
         let (node, next_bytes_read) = ChrTreeNonLeaf::from_bytes(bytes, offset, key_size)?;
         nodes.push(ChrTreeChild::NonLeaf(node));
         offset += next_bytes_read;
@@ -90,7 +85,6 @@ impl Default for ChrTreeNode {
 }
 
 impl ChrTreeNode {
-    
     pub fn new() -> Self {
         ChrTreeNode {
             is_leaf: false,
@@ -100,8 +94,11 @@ impl ChrTreeNode {
         }
     }
 
-    pub fn from_bytes(bytes: &[u8], offset: usize, key_size: u32) -> Result<(Self, usize), ParsingError> {
-
+    pub fn from_bytes(
+        bytes: &[u8],
+        offset: usize,
+        key_size: u32,
+    ) -> Result<(Self, usize), ParsingError> {
         if bytes.len() < 4 {
             return Err(ParsingError::InsufficientBytes);
         }
@@ -110,7 +107,11 @@ impl ChrTreeNode {
         let reserved = bytes[offset + 1];
         let count = u16::from_le_bytes(bytes[offset + 2..offset + 4].try_into()?);
 
-        assert_eq!(reserved, 0, "Node Reserved byte should be zero, found: {}", reserved);
+        assert_eq!(
+            reserved, 0,
+            "Node Reserved byte should be zero, found: {}",
+            reserved
+        );
 
         let (nodes, bytes_read) = if is_leaf {
             read_leaf_nodes(bytes, offset + 4, count as usize, key_size)?
@@ -118,11 +119,14 @@ impl ChrTreeNode {
             read_non_leaf_nodes(bytes, offset + 4, count as usize, key_size)?
         };
 
-        Ok((ChrTreeNode {
-            is_leaf,
-            reserved,
-            count,
-            children: nodes,
-        }, bytes_read + 4))
+        Ok((
+            ChrTreeNode {
+                is_leaf,
+                reserved,
+                count,
+                children: nodes,
+            },
+            bytes_read + 4,
+        ))
     }
 }

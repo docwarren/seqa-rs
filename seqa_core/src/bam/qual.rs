@@ -15,9 +15,9 @@
 
 use std::fmt::Display;
 
-use serde::{Deserialize, Serialize};
 use crate::api::parsing_error::ParsingError;
 use crate::traits::from_bytes::FromBytes;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Qual {
@@ -25,16 +25,13 @@ pub struct Qual {
 }
 
 impl Qual {
-
     pub fn as_string(&self) -> String {
         if self.bytes.is_empty() {
             String::from("*")
-        }
-        else if self.bytes.is_empty() && self.bytes[0] == 0xFF {
+        } else if self.bytes.is_empty() && self.bytes[0] == 0xFF {
             String::from_utf8_lossy(&self.bytes).to_string()
         } else {
-            self
-                .bytes
+            self.bytes
                 .iter()
                 .map(|&q| (q + 33) as char) // Convert to ASCII quality scores
                 .collect::<String>()
@@ -45,9 +42,12 @@ impl Qual {
 impl FromBytes for Qual {
     type Error = ParsingError;
     fn from_bytes(bytes: &[u8]) -> Result<(Self, usize), ParsingError> {
-        Ok((Qual {
-            bytes: bytes.to_vec()
-        }, bytes.len()))
+        Ok((
+            Qual {
+                bytes: bytes.to_vec(),
+            },
+            bytes.len(),
+        ))
     }
 }
 

@@ -19,30 +19,40 @@ use crate::api::parsing_error::ParsingError;
 pub struct ChrTreeLeaf {
     pub key: String,
     pub chr_id: u32,
-    pub chr_size: u32
+    pub chr_size: u32,
 }
 
 impl ChrTreeLeaf {
-    
-    pub fn from_bytes(bytes: &[u8], offset: usize, key_size: u32) -> Result<(Self, usize), ParsingError> {
+    pub fn from_bytes(
+        bytes: &[u8],
+        offset: usize,
+        key_size: u32,
+    ) -> Result<(Self, usize), ParsingError> {
         if bytes.len() < 8 + key_size as usize {
             return Err(ParsingError::InsufficientBytes);
         }
-        let key = bytes[offset..offset + key_size as usize].iter().filter(|&&b| b != 0).cloned().collect::<Vec<u8>>();
+        let key = bytes[offset..offset + key_size as usize]
+            .iter()
+            .filter(|&&b| b != 0)
+            .cloned()
+            .collect::<Vec<u8>>();
         let key = String::from_utf8_lossy(&key).to_string();
 
         let range = offset + key_size as usize..offset + key_size as usize + 4;
         let chr_id = u32::from_le_bytes(bytes[range].try_into()?);
-        
+
         let range = offset + key_size as usize + 4..offset + key_size as usize + 8;
         let chr_size = u32::from_le_bytes(bytes[range].try_into()?);
 
         let bytes_read = key_size as usize + 4 + 4;
 
-        Ok((ChrTreeLeaf {
-            key,
-            chr_id,
-            chr_size
-        }, bytes_read))
+        Ok((
+            ChrTreeLeaf {
+                key,
+                chr_id,
+                chr_size,
+            },
+            bytes_read,
+        ))
     }
 }

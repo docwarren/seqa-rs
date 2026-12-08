@@ -21,9 +21,9 @@ use crate::codecs::bgzip;
 use crate::indexes::constants::MAX_BLOCK_SIZE;
 use crate::indexes::virtual_offset::VirtualOffset;
 use crate::stores::StoreService;
+use crate::traits;
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
-use crate::traits;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct BamHeader {

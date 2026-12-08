@@ -13,6 +13,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-pub mod gene_coordinate;
-pub mod cytoband;
 pub mod coordinate_system;
+pub mod cytoband;
+pub mod gene_coordinate;

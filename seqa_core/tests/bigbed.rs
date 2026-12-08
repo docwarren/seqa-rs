@@ -56,8 +56,7 @@ async fn bigbed_search_matches_tabix() {
         bed_result.lines[0].len()
     );
 
-    for (i, (bb_line, bed_line)) in bb_result
-        .lines[0]
+    for (i, (bb_line, bed_line)) in bb_result.lines[0]
         .iter()
         .zip(bed_result.lines[0].iter())
         .enumerate()
@@ -73,8 +72,8 @@ async fn bigbed_search_matches_tabix() {
 #[tokio::test]
 async fn bigbed_search_chr1_small_region() {
     let _guard = IndexGuard::new(BED_INDEX_PATH);
-    use seqa_core::api::search_options::SearchOptions;
     use seqa_core::api::search::search_features;
+    use seqa_core::api::search_options::SearchOptions;
     use seqa_core::stores::StoreService;
 
     let bb_options = SearchOptions::new(BIGBED_PATH, &vec!["chr1:65000-72000".to_string()])
@@ -106,8 +105,8 @@ async fn bigbed_search_chr1_small_region() {
 #[tokio::test]
 async fn bigbed_search_different_chromosome() {
     let _guard = IndexGuard::new(BED_INDEX_PATH);
-    use seqa_core::api::search_options::SearchOptions;
     use seqa_core::api::search::search_features;
+    use seqa_core::api::search_options::SearchOptions;
     use seqa_core::stores::StoreService;
 
     let bb_options = SearchOptions::new(BIGBED_PATH, &vec!["chr2:1000000-2000000".to_string()])
@@ -138,8 +137,8 @@ async fn bigbed_search_different_chromosome() {
 
 #[tokio::test]
 async fn bigbed_returns_correct_coordinates() {
-    use seqa_core::api::search_options::SearchOptions;
     use seqa_core::api::search::search_features;
+    use seqa_core::api::search_options::SearchOptions;
     use seqa_core::stores::StoreService;
 
     let options = SearchOptions::new(BIGBED_PATH, &vec!["chr1:1000000-1100000".to_string()])
@@ -168,13 +167,16 @@ async fn bigbed_returns_correct_coordinates() {
 
 #[tokio::test]
 async fn bigbed_unknown_chromosome_returns_empty_lines() {
-    use seqa_core::api::search_options::SearchOptions;
     use seqa_core::api::search::search_features;
+    use seqa_core::api::search_options::SearchOptions;
     use seqa_core::stores::StoreService;
 
     let options = SearchOptions::new(
         BIGBED_PATH,
-        &vec!["chrM:1-16000".to_string(), "chr1:1000000-1100000".to_string()],
+        &vec![
+            "chrM:1-16000".to_string(),
+            "chr1:1000000-1100000".to_string(),
+        ],
     )
     .unwrap()
     .set_include_header(false);

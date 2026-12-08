@@ -106,7 +106,6 @@ impl std::fmt::Display for GffLine {
 }
 
 impl crate::traits::feature::Feature for GffLine {
-
     fn coordinate(&self) -> Coordinate {
         Coordinate {
             chromosome: self.chromosome.clone(),
