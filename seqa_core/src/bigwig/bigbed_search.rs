@@ -18,42 +18,50 @@ use crate::api::search_result::SearchResult;
 use crate::bigwig::bigbed_data::BigbedData;
 use crate::bigwig::bigbed_header::BigBedHeader;
 pub use crate::bigwig::bigwig_search::{decompress, fetch_data};
-use crate::bigwig::bigwig_search::{decompress_if_compressed, get_data_lines};
+use crate::bigwig::bigwig_search::get_data_lines;
 use crate::bigwig::index::bigwig_index::BigwigIndex;
 use crate::bigwig::index::chr_tree::BigwigChrTree;
 use crate::bigwig::index::r_tree::overlaps::Overlaps;
 use crate::coordinate::Coordinate;
 use crate::stores::StoreService;
 
-/// Parses a decompressed BigBed data block and formats each record that overlaps `coord`.
-pub fn get_bb_data_strings(
+pub fn decode_bb_data(
     bytes: &[u8],
     chr_tree: &BigwigChrTree,
     coord: &Coordinate,
-) -> Vec<String> {
-    let mut str_array = Vec::new();
+) -> Result<Vec<BigbedData>, SearchError> {
+    let mut data = Vec::new();
     let mut offset = 0;
     let chromosome_id = chr_tree
         .get_chromosome_id(coord.get_chromosome())
         .unwrap_or(0);
 
     while offset < bytes.len() {
-        if let Ok(bigbed_data) = BigbedData::from_bytes(&bytes[offset..], chr_tree) {
-            if bigbed_data.overlaps(
-                chromosome_id,
-                chromosome_id,
-                coord.get_begin(),
-                coord.get_end(),
-            ) {
-                str_array.push(format!("{}", bigbed_data));
-            }
-            offset += bigbed_data.size;
-        } else {
-            break;
+        let bigbed_data = BigbedData::from_bytes(&bytes[offset..], chr_tree)?;
+        offset += bigbed_data.size;
+
+        if bigbed_data.overlaps(
+            chromosome_id,
+            chromosome_id,
+            coord.get_begin(),
+            coord.get_end(),
+        ) {
+            data.push(bigbed_data);
         }
     }
 
-    str_array
+    Ok(data)
+}
+/// Parses a decompressed BigBed data block and formats each record that overlaps `coord`.
+pub fn get_bb_data_strings(
+    bytes: &[u8],
+    chr_tree: &BigwigChrTree,
+    coord: &Coordinate,
+) -> Result<Vec<String>, SearchError> {
+    Ok(decode_bb_data(bytes, chr_tree, coord)?
+        .iter()
+        .map(|d| format!("{}", d))
+        .collect())
 }
 
 /// Searches a BigBed file for records overlapping each of [`SearchOptions::coordinates`].
@@ -84,9 +92,8 @@ pub async fn bigbed_search(
     result.bigbed_index = Some(index.clone());
 
     let (data, index_data) = fetch_data(store_service, &options.coordinates, index).await?;
-    let decompressed_data =
-        decompress_if_compressed(data, &coordinates, &index_data, is_compressed)?;
+    let decompressed_data = decompress(&data, &index_data, is_compressed)?;
 
-    result.lines = get_data_lines(&coordinates, &index_data, &index, &decompressed_data, false);
+    result.lines = get_data_lines(&coordinates, &index_data, &index, &decompressed_data, false)?;
     Ok(result)
 }

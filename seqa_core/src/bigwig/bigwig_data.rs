@@ -120,7 +120,7 @@ impl BigwigData {
     ];
 
     pub fn from_bytes(bytes: &[u8], chr_tree: &BigwigChrTree) -> Result<Self, SearchError> {
-        if bytes.len() < 32 {
+        if bytes.len() < BigwigData::SIZE {
             return Err(SearchError::ParseError(ParsingError::InsufficientBytes));
         }
         let mut i = 0;
@@ -138,11 +138,15 @@ impl BigwigData {
         let step = read_u32(bytes, i)?;
         i += 4;
         let span = read_u32(bytes, i)?;
+        i += 4;
 
-        let type_code = bytes[20];
-        let reserved = bytes[21];
+        let type_code = bytes[i];
+        i += 1;
+        let reserved = bytes[i];
+        i += 1;
 
         let item_count = read_u16(bytes, i)?;
+
         let mut offset = BigwigData::SIZE; // Start after the header
         let mut data = Vec::new();
 
@@ -240,5 +244,48 @@ mod tests {
         assert_eq!(dp.begin, 8000);
         assert_eq!(dp.end, 8050);
         assert_eq!(dp.value, 2.718);
+    }
+
+    fn chr_tree_with_chromosome(chromosome_id: u32, name: &str) -> BigwigChrTree {
+        let mut chr_tree = BigwigChrTree::new();
+        chr_tree.name_map.insert(chromosome_id, name.to_string());
+        chr_tree.key_map.insert(name.to_string(), chromosome_id);
+        chr_tree
+    }
+
+    #[test]
+    fn from_bytes_parses_fixed_step_section_with_one_item() {
+        let chromosome_id: u32 = 0;
+        let begin: u32 = 1000;
+        let end: u32 = 1010;
+        let step: u32 = 10;
+        let span: u32 = 10;
+        let type_code: u8 = 3;
+        let reserved: u8 = 0;
+        let item_count: u16 = 1;
+        let value: f32 = 1.5;
+
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&chromosome_id.to_le_bytes());
+        bytes.extend_from_slice(&begin.to_le_bytes());
+        bytes.extend_from_slice(&end.to_le_bytes());
+        bytes.extend_from_slice(&step.to_le_bytes());
+        bytes.extend_from_slice(&span.to_le_bytes());
+        bytes.push(type_code);
+        bytes.push(reserved);
+        bytes.extend_from_slice(&item_count.to_le_bytes());
+        bytes.extend_from_slice(&value.to_le_bytes());
+        assert_eq!(bytes.len(), 28);
+
+        let chr_tree = chr_tree_with_chromosome(chromosome_id, "chr1");
+        let bigwig_data = BigwigData::from_bytes(&bytes, &chr_tree).unwrap();
+
+        assert_eq!(bigwig_data.size, 28);
+        assert_eq!(bigwig_data.item_count, 1);
+        assert_eq!(bigwig_data.data.len(), 1);
+        assert_eq!(bigwig_data.data[0].chr_name, "chr1");
+        assert_eq!(bigwig_data.data[0].begin, 1000);
+        assert_eq!(bigwig_data.data[0].end, 1010);
+        assert_eq!(bigwig_data.data[0].value, 1.5);
     }
 }

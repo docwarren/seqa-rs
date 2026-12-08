@@ -55,8 +55,8 @@ async fn s3_bigwig() {
 
 #[tokio::test]
 async fn azure_bigwig() {
-    use seqa_core::api::search_options::SearchOptions;
     use seqa_core::api::search::search_features;
+    use seqa_core::api::search_options::SearchOptions;
     use seqa_core::stores::StoreService;
 
     let options = SearchOptions::new(
@@ -94,8 +94,8 @@ async fn azure_bigwig() {
 
 #[tokio::test]
 async fn gc_bigwig() {
-    use seqa_core::api::search_options::SearchOptions;
     use seqa_core::api::search::search_features;
+    use seqa_core::api::search_options::SearchOptions;
     use seqa_core::stores::StoreService;
 
     let options = SearchOptions::new(
@@ -133,8 +133,8 @@ async fn gc_bigwig() {
 
 #[tokio::test]
 async fn http_bigwig() {
-    use seqa_core::api::search_options::SearchOptions;
     use seqa_core::api::search::search_features;
+    use seqa_core::api::search_options::SearchOptions;
     use seqa_core::stores::StoreService;
 
     let options = SearchOptions::new(
@@ -178,7 +178,10 @@ async fn bigwig_multiple_coordinates() {
 
     let options = SearchOptions::new(
         "s3://com.gmail.docarw/test_data/density.bw",
-        &vec!["chr4:120000000-140000000".to_string(), "chr5:1-100000000".to_string()],
+        &vec![
+            "chr4:120000000-140000000".to_string(),
+            "chr5:1-100000000".to_string(),
+        ],
     )
     .unwrap()
     .set_index_path("-")
@@ -220,7 +223,10 @@ async fn bigwig_unknown_chromosome_returns_empty_lines() {
 
     let options = SearchOptions::new(
         "s3://com.gmail.docarw/test_data/density.bw",
-        &vec!["chrM:1-16000".to_string(), "chr4:120000000-140000000".to_string()],
+        &vec![
+            "chrM:1-16000".to_string(),
+            "chr4:120000000-140000000".to_string(),
+        ],
     )
     .unwrap()
     .set_index_path("-")

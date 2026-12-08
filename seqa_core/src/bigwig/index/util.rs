@@ -11,32 +11,42 @@ use crate::indexes::constants::{BIGWIG_HEADER_SIZE, BIGWIG_ZOOM_HEADER_SIZE};
 use crate::stores::StoreService;
 use std::ops::Range;
 
-pub fn get_zoom_strings(bytes: &[u8], chr_tree: &BigwigChrTree, coord: &Coordinate) -> Vec<String> {
-    let mut str_array = Vec::new();
+pub fn decode_zoom_bytes(
+    bytes: &[u8],
+    chr_tree: &BigwigChrTree,
+    coord: &Coordinate,
+) -> Result<Vec<ZoomData>, SearchError> {
+    let mut data_points = Vec::new();
     let mut offset = 0;
     let chromosome_id = chr_tree
         .get_chromosome_id(coord.get_chromosome())
         .unwrap_or(0);
 
     while offset + ZoomData::SIZE <= bytes.len() {
-        if let Ok(zoom_data) =
-            ZoomData::from_bytes(&bytes[offset..offset + ZoomData::SIZE], chr_tree)
-        {
-            if zoom_data.overlaps(
-                chromosome_id,
-                chromosome_id,
-                coord.get_begin(),
-                coord.get_end(),
-            ) {
-                str_array.push(format!("{}", zoom_data));
-            }
-            offset += ZoomData::SIZE;
-        } else {
-            break; // Exit if we can't parse a complete ZoomData
+        let zoom_data = ZoomData::from_bytes(&bytes[offset..offset + ZoomData::SIZE], chr_tree)?;
+
+        if zoom_data.overlaps(
+            chromosome_id,
+            chromosome_id,
+            coord.get_begin(),
+            coord.get_end(),
+        ) {
+            data_points.push(zoom_data);
         }
+        offset += ZoomData::SIZE;
     }
 
-    str_array
+    Ok(data_points)
+}
+pub fn get_zoom_strings(
+    bytes: &[u8],
+    chr_tree: &BigwigChrTree,
+    coord: &Coordinate,
+) -> Result<Vec<String>, SearchError> {
+    Ok(decode_zoom_bytes(bytes, chr_tree, coord)?
+        .iter()
+        .map(|d| format!("{}", d))
+        .collect())
 }
 
 fn get_bigwig_header_range() -> Range<u64> {
