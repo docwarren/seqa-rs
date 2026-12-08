@@ -13,8 +13,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use crate::bigwig::index::chr_tree::BigwigChrTree;
+use crate::api::parsing_error::ParsingError;
+use crate::api::search_error::SearchError;
 use crate::bigwig::index::r_tree::overlaps::Overlaps;
+use crate::{bigwig::index::chr_tree::BigwigChrTree, byte_util::read_u32};
 use std::fmt::{Display, Formatter};
 
 /// Binary BED data record from BigBed file
@@ -25,8 +27,8 @@ pub struct BigbedData {
     pub chrom_name: String,
     pub chrom_start: u32,
     pub chrom_end: u32,
-    pub rest: String,         // Tab-separated fields past the first three
-    pub size: usize,          // Total byte size of this record
+    pub rest: String, // Tab-separated fields past the first three
+    pub size: usize,  // Total byte size of this record
 }
 
 impl BigbedData {
@@ -36,26 +38,16 @@ impl BigbedData {
 
     /// Parse a BigBed record from bytes
     /// Records are: chromId (4), chromStart (4), chromEnd (4), rest (zero-terminated string)
-    pub fn from_bytes(bytes: &[u8], chr_tree: &BigwigChrTree) -> Result<Self, String> {
+    pub fn from_bytes(bytes: &[u8], chr_tree: &BigwigChrTree) -> Result<Self, SearchError> {
         if bytes.len() < Self::HEADER_SIZE {
-            return Err("Not enough bytes for a complete BigbedData record".into());
+            return Err(SearchError::ParseError(ParsingError::InsufficientBytes));
         }
-
-        let chrom_id = u32::from_le_bytes(
-            bytes[0..4]
-                .try_into()
-                .map_err(|e| format!("Invalid chrom_id: {}", e))?,
-        );
-        let chrom_start = u32::from_le_bytes(
-            bytes[4..8]
-                .try_into()
-                .map_err(|e| format!("Invalid chrom_start: {}", e))?,
-        );
-        let chrom_end = u32::from_le_bytes(
-            bytes[8..12]
-                .try_into()
-                .map_err(|e| format!("Invalid chrom_end: {}", e))?,
-        );
+        let mut i: usize = 0;
+        let chrom_id = read_u32(bytes, i)?;
+        i += 4;
+        let chrom_start = read_u32(bytes, i)?;
+        i += 4;
+        let chrom_end = read_u32(bytes, i)?;
 
         // Find the null terminator for the rest string
         let rest_bytes = &bytes[Self::HEADER_SIZE..];
@@ -87,7 +79,11 @@ impl BigbedData {
 impl Display for BigbedData {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         if self.rest.is_empty() {
-            write!(f, "{}\t{}\t{}", self.chrom_name, self.chrom_start, self.chrom_end)
+            write!(
+                f,
+                "{}\t{}\t{}",
+                self.chrom_name, self.chrom_start, self.chrom_end
+            )
         } else {
             write!(
                 f,
@@ -101,6 +97,7 @@ impl Display for BigbedData {
 impl Overlaps for BigbedData {
     fn overlaps(&self, chrom_id1: u32, chrom_id2: u32, start: u32, end: u32) -> bool {
         ((chrom_id2 > self.chrom_id) || (chrom_id2 == self.chrom_id && end > self.chrom_start))
-            && ((chrom_id1 < self.chrom_id) || (chrom_id1 == self.chrom_id && start < self.chrom_end))
+            && ((chrom_id1 < self.chrom_id)
+                || (chrom_id1 == self.chrom_id && start < self.chrom_end))
     }
 }

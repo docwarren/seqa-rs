@@ -13,8 +13,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use crate::bigwig::index::chr_tree::BigwigChrTree;
+use crate::api::parsing_error::ParsingError;
 use crate::bigwig::index::r_tree::overlaps::Overlaps;
+use crate::byte_util::{read_f32, read_u16, read_u32};
+use crate::{api::search_error::SearchError, bigwig::index::chr_tree::BigwigChrTree};
 use std::fmt::{Display, Formatter};
 
 #[derive(Debug, Clone, Default)]
@@ -41,22 +43,13 @@ pub struct DataPoint {
     pub value: f32,
 }
 
-fn read_type_1_data(bytes: &[u8], chr_id: u32) -> Result<(DataPoint, usize), String> {
-    let begin = u32::from_le_bytes(
-        bytes[0..4]
-            .try_into()
-            .map_err(|e| format!("Invalid begin: {}", e))?,
-    );
-    let end = u32::from_le_bytes(
-        bytes[4..8]
-            .try_into()
-            .map_err(|e| format!("Invalid end: {}", e))?,
-    );
-    let value = f32::from_le_bytes(
-        bytes[8..12]
-            .try_into()
-            .map_err(|e| format!("Invalid value: {}", e))?,
-    );
+fn read_type_1_data(bytes: &[u8], chr_id: u32) -> Result<(DataPoint, usize), SearchError> {
+    let mut i = 0;
+    let begin = read_u32(bytes, i)?;
+    i += 4;
+    let end = read_u32(bytes, i)?;
+    i += 4;
+    let value = read_f32(bytes, i)?;
     Ok((
         DataPoint {
             chr_id,
@@ -73,18 +66,13 @@ fn read_type_2_data(
     bytes: &[u8],
     chr_id: u32,
     span: u32,
-) -> Result<(DataPoint, usize), String> {
-    let begin = u32::from_le_bytes(
-        bytes[0..4]
-            .try_into()
-            .map_err(|e| format!("Invalid begin: {}", e))?,
-    );
+) -> Result<(DataPoint, usize), SearchError> {
+    let mut i = 0;
+    let begin = read_u32(bytes, i)?;
+    i += 4;
     let end = begin + span;
-    let value = f32::from_le_bytes(
-        bytes[4..8]
-            .try_into()
-            .map_err(|e| format!("Invalid value: {}", e))?,
-    );
+    let value = read_f32(bytes, i)?;
+
     Ok((
         DataPoint {
             chr_id,
@@ -102,13 +90,9 @@ fn read_type_3_data(
     chr_id: u32,
     begin: u32,
     span: u32,
-) -> Result<(DataPoint, usize), String> {
+) -> Result<(DataPoint, usize), SearchError> {
     let end = begin + span;
-    let value = f32::from_le_bytes(
-        bytes[0..4]
-            .try_into()
-            .map_err(|e| format!("Invalid value: {}", e))?,
-    );
+    let value = read_f32(bytes, 0)?;
     Ok((
         DataPoint {
             chr_id,
@@ -135,47 +119,30 @@ impl BigwigData {
         "sum_squares?",
     ];
 
-    pub fn from_bytes(bytes: &[u8], chr_tree: &BigwigChrTree) -> Result<Self, String> {
+    pub fn from_bytes(bytes: &[u8], chr_tree: &BigwigChrTree) -> Result<Self, SearchError> {
         if bytes.len() < 32 {
-            return Err("Not enough bytes for a complete BigwigData".into());
+            return Err(SearchError::ParseError(ParsingError::InsufficientBytes));
         }
-        let chromosome_id = u32::from_le_bytes(
-            bytes[0..4]
-                .try_into()
-                .map_err(|e| format!("Invalid chromosome_id: {}", e))?,
-        );
-        let name = chr_tree.get_chromosome_name(chromosome_id).ok_or(format!(
-            "Chromosome ID {} not found in ChrTree",
-            chromosome_id
-        ))?;
-        let begin = u32::from_le_bytes(
-            bytes[4..8]
-                .try_into()
-                .map_err(|e| format!("Invalid begin: {}", e))?,
-        );
-        let end = u32::from_le_bytes(
-            bytes[8..12]
-                .try_into()
-                .map_err(|e| format!("Invalid end: {}", e))?,
-        );
-        let step = u32::from_le_bytes(
-            bytes[12..16]
-                .try_into()
-                .map_err(|e| format!("Invalid step: {}", e))?,
-        );
-        let span = u32::from_le_bytes(
-            bytes[16..20]
-                .try_into()
-                .map_err(|e| format!("Invalid span: {}", e))?,
-        );
+        let mut i = 0;
+        let chromosome_id = read_u32(bytes, i)?;
+        i += 4;
+        let name = chr_tree
+            .get_chromosome_name(chromosome_id)
+            .ok_or(SearchError::ParseError(ParsingError::FormatError(
+                "unknown chromosome".to_string(),
+            )))?;
+        let begin = read_u32(bytes, i)?;
+        i += 4;
+        let end = read_u32(bytes, i)?;
+        i += 4;
+        let step = read_u32(bytes, i)?;
+        i += 4;
+        let span = read_u32(bytes, i)?;
+
         let type_code = bytes[20];
         let reserved = bytes[21];
-        let item_count = u16::from_le_bytes(
-            bytes[22..24]
-                .try_into()
-                .map_err(|e| format!("Invalid item_count: {}", e))?,
-        );
 
+        let item_count = read_u16(bytes, i)?;
         let mut offset = BigwigData::SIZE; // Start after the header
         let mut data = Vec::new();
 
@@ -219,8 +186,7 @@ impl Display for BigwigData {
     }
 }
 
-impl DataPoint {
-}
+impl DataPoint {}
 
 impl Display for DataPoint {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {

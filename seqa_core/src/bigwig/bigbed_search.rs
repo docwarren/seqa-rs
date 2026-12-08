@@ -16,17 +16,21 @@ use crate::api::search_error::SearchError;
 use crate::api::search_options::SearchOptions;
 use crate::api::search_result::SearchResult;
 use crate::bigwig::bigbed_data::BigbedData;
+use crate::bigwig::bigbed_header::BigBedHeader;
 pub use crate::bigwig::bigwig_search::{decompress, fetch_data};
+use crate::bigwig::bigwig_search::{decompress_if_compressed, get_data_lines};
 use crate::bigwig::index::bigwig_index::BigwigIndex;
 use crate::bigwig::index::chr_tree::BigwigChrTree;
 use crate::bigwig::index::r_tree::overlaps::Overlaps;
 use crate::coordinate::Coordinate;
 use crate::stores::StoreService;
-use crate::bigwig::bigbed_header::BigBedHeader;
-use crate::bigwig::bigwig_search::{decompress_if_compressed, get_data_lines};
 
 /// Parses a decompressed BigBed data block and formats each record that overlaps `coord`.
-pub fn get_bb_data_strings(bytes: &[u8], chr_tree: &BigwigChrTree, coord: &Coordinate) -> Vec<String> {
+pub fn get_bb_data_strings(
+    bytes: &[u8],
+    chr_tree: &BigwigChrTree,
+    coord: &Coordinate,
+) -> Vec<String> {
     let mut str_array = Vec::new();
     let mut offset = 0;
     let chromosome_id = chr_tree
@@ -67,20 +71,21 @@ pub async fn bigbed_search(
     options: &SearchOptions,
 ) -> Result<SearchResult, SearchError> {
     let mut result = SearchResult::new();
-    result.header = Some(Box::new(BigBedHeader{}));
+    result.header = Some(Box::new(BigBedHeader {}));
     result.coordinates = options.coordinates.iter().map(|c| c.to_string()).collect();
-    let coordinates = options.coordinates.clone();
 
-    // Reuse BigwigIndex since the index structure is identical
+    let coordinates = options.coordinates.clone();
     let index = match &options.bigbed_index {
         Some(index) => index,
         _ => &BigwigIndex::new(store_service, &options.file_path).await?,
     };
     let is_compressed = index.header.is_compressed();
+
     result.bigbed_index = Some(index.clone());
 
     let (data, index_data) = fetch_data(store_service, &options.coordinates, index).await?;
-    let decompressed_data = decompress_if_compressed(data, &coordinates, &index_data, is_compressed)?;
+    let decompressed_data =
+        decompress_if_compressed(data, &coordinates, &index_data, is_compressed)?;
 
     result.lines = get_data_lines(&coordinates, &index_data, &index, &decompressed_data, false);
     Ok(result)

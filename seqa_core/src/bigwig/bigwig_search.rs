@@ -15,7 +15,9 @@
 use crate::api::search_error::SearchError;
 use crate::api::search_options::SearchOptions;
 use crate::api::search_result::SearchResult;
+use crate::bigwig::bigbed_search::get_bb_data_strings;
 use crate::bigwig::bigwig_data::BigwigData;
+use crate::bigwig::bigwig_header::BigWigHeader;
 use crate::bigwig::index::bigwig_index::BigwigIndex;
 use crate::bigwig::index::chr_tree::BigwigChrTree;
 use crate::bigwig::index::r_tree::RTree;
@@ -28,11 +30,13 @@ use crate::codecs::decompress_auto;
 use crate::coordinate::Coordinate;
 use crate::stores::StoreService;
 use std::ops::Range;
-use crate::bigwig::bigbed_search::get_bb_data_strings;
-use crate::bigwig::bigwig_header::BigWigHeader;
 
 /// Parses a decompressed BigWig data block and formats each data point that overlaps `coord`.
-pub fn get_bw_data_strings(bytes: &[u8], chr_tree: &BigwigChrTree, coord: &Coordinate) -> Vec<String> {
+pub fn get_bw_data_strings(
+    bytes: &[u8],
+    chr_tree: &BigwigChrTree,
+    coord: &Coordinate,
+) -> Vec<String> {
     let mut str_array = Vec::new();
     let mut offset = 0;
     let chrom_id = chr_tree
@@ -120,12 +124,10 @@ pub fn get_bw_chromosome_id(
         .get_chromosome_id(coordinate.get_chromosome())
     {
         Some(id) => Ok(id),
-        _ => {
-            Err(SearchError::InvalidRequest {
-                reason: "Chromosome not found".to_string(),
-                requested: coordinate.get_chromosome().to_string(),
-            })
-        }
+        _ => Err(SearchError::InvalidRequest {
+            reason: "Chromosome not found".to_string(),
+            requested: coordinate.get_chromosome().to_string(),
+        }),
     }
 }
 
@@ -144,7 +146,7 @@ pub async fn bigwig_search(
     options: &SearchOptions,
 ) -> Result<SearchResult, SearchError> {
     let mut result = SearchResult::new();
-    result.header = Some(Box::new(BigWigHeader{}));
+    result.header = Some(Box::new(BigWigHeader {}));
     result.coordinates = options.coordinates.iter().map(|c| c.to_string()).collect();
     let coordinates = options.coordinates.clone();
 
@@ -156,30 +158,27 @@ pub async fn bigwig_search(
     result.bigwig_index = Some(index.clone());
 
     let (data, index_data) = fetch_data(store_service, &options.coordinates, index).await?;
-    let decompressed_data = decompress_if_compressed(data, &coordinates, &index_data, is_compressed)?;
+    let decompressed_data =
+        decompress_if_compressed(data, &coordinates, &index_data, is_compressed)?;
     result.lines = get_data_lines(&coordinates, &index_data, &index, &decompressed_data, true);
     Ok(result)
 }
 
-pub fn get_is_zoom(coordinates: &[Coordinate], index_data: &BigWigIndexData) -> Vec<(usize, bool)> {
-    let mut lines = Vec::new();
-    for (i, coord) in coordinates.iter().enumerate() {
-        let is_zoom = index_data.zoom_headers[i].is_some();
-        lines.push((i, is_zoom));
-    }
-    lines
-}
-pub fn get_data_lines(coordinates: &[Coordinate], index_data: &BigWigIndexData, index: &BigwigIndex, decompressed_data: &[Vec<Vec<u8>>], is_bw: bool) -> Vec<Vec<String>> {
+pub fn get_data_lines(
+    coordinates: &[Coordinate],
+    index_data: &BigWigIndexData,
+    index: &BigwigIndex,
+    decompressed_data: &[Vec<Vec<u8>>],
+    is_bw: bool,
+) -> Vec<Vec<String>> {
     let mut lines: Vec<Vec<String>> = Vec::new();
     for (i, coord) in coordinates.iter().enumerate() {
-        let is_zoom = index_data.zoom_headers[i].is_some();
-        let blocks = &decompressed_data[i];
         let new_lines = data_to_lines(
-            blocks,
+            &decompressed_data[i],
             &index.chromosome_tree,
             coord,
-            is_zoom,
-            is_bw
+            index_data.zoom_headers[i].is_some(),
+            is_bw,
         );
         lines.push(new_lines);
     }
@@ -190,10 +189,14 @@ pub struct BigWigIndexData {
     pub ranges: Vec<Range<u64>>,
     pub leaves: Vec<Vec<RTreeLeaf>>,
     pub zoom_headers: Vec<Option<ZoomHeader>>,
-    pub file_path: String
+    pub file_path: String,
 }
 
-pub async fn read_index(store_service: &StoreService, coordinates: &[Coordinate], index: &BigwigIndex) -> Result<BigWigIndexData, SearchError> {
+pub async fn read_index(
+    store_service: &StoreService,
+    coordinates: &[Coordinate],
+    index: &BigwigIndex,
+) -> Result<BigWigIndexData, SearchError> {
     let mut ranges: Vec<Range<u64>> = Vec::with_capacity(coordinates.len());
     let mut leaves: Vec<Vec<RTreeLeaf>> = Vec::with_capacity(coordinates.len());
     let mut zoom_headers: Vec<Option<ZoomHeader>> = Vec::with_capacity(coordinates.len());
@@ -221,10 +224,14 @@ pub async fn read_index(store_service: &StoreService, coordinates: &[Coordinate]
         ranges,
         leaves,
         zoom_headers,
-        file_path: index.file_path.to_string()
+        file_path: index.file_path.to_string(),
     })
 }
-pub async fn fetch_data(store_service: &StoreService, coordinates: &[Coordinate], index: &BigwigIndex) -> Result<(Vec<Vec<u8>>,BigWigIndexData) , SearchError> {
+pub async fn fetch_data(
+    store_service: &StoreService,
+    coordinates: &[Coordinate],
+    index: &BigwigIndex,
+) -> Result<(Vec<Vec<u8>>, BigWigIndexData), SearchError> {
     let index_data = read_index(store_service, coordinates, index).await?;
 
     let mut fetch_ranges: Vec<Range<u64>> = Vec::new();
@@ -241,16 +248,24 @@ pub async fn fetch_data(store_service: &StoreService, coordinates: &[Coordinate]
     Ok((data, index_data))
 }
 
-pub fn decompress_if_compressed(data: Vec<Vec<u8>>, coordinates: &[Coordinate], index_data: &BigWigIndexData, is_compressed: bool) -> Result<Vec<Vec<Vec<u8>>>, SearchError> {
+pub fn decompress_if_compressed(
+    data: Vec<Vec<u8>>,
+    coordinates: &[Coordinate],
+    index_data: &BigWigIndexData,
+    is_compressed: bool,
+) -> Result<Vec<Vec<Vec<u8>>>, SearchError> {
     if is_compressed {
         decompress(&data, coordinates, index_data)
-    }
-    else {
-        Ok(vec!(data))
+    } else {
+        Ok(vec![data])
     }
 }
 
-pub fn decompress(data: &[Vec<u8>], coordinates: &[Coordinate], index_data: &BigWigIndexData) -> Result<Vec<Vec<Vec<u8>>>, SearchError> {
+pub fn decompress(
+    data: &[Vec<u8>],
+    coordinates: &[Coordinate],
+    index_data: &BigWigIndexData,
+) -> Result<Vec<Vec<Vec<u8>>>, SearchError> {
     let mut decompressed_data: Vec<Vec<Vec<u8>>> = Vec::new();
     let mut j = 0;
 
@@ -259,11 +274,13 @@ pub fn decompress(data: &[Vec<u8>], coordinates: &[Coordinate], index_data: &Big
             decompressed_data.push(vec![]);
             continue;
         }
-        let decompressed = decompress_data(&data[j], &index_data.leaves[i], &index_data.ranges[i], true)
-            .map_err(|e| SearchError::CodecError {
-                path: index_data.file_path.clone(),
-                source: e,
-            })?;
+        let decompressed =
+            decompress_data(&data[j], &index_data.leaves[i], &index_data.ranges[i], true).map_err(
+                |e| SearchError::CodecError {
+                    path: index_data.file_path.clone(),
+                    source: e,
+                },
+            )?;
         decompressed_data.push(decompressed);
         j += 1;
     }
