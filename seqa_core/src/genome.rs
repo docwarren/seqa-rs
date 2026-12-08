@@ -82,7 +82,7 @@ pub fn chr_index(chr: &str) -> Option<usize> {
         "M" => Some(24),
         "MT" => Some(24),
         "chrMT" => Some(24),
-        _ => None
+        _ => None,
     }
 }
 
@@ -145,7 +145,10 @@ fn parse_contigs(file_name: &str, contents: &str) -> [u32; CHROMOSOME_COUNT] {
         .map(|(index, line)| parse_contig_length(file_name, index, line))
         .collect();
     if lengths.len() != CHROMOSOME_COUNT {
-        panic!("{file_name}: expected {CHROMOSOME_COUNT} lines, found {}", lengths.len());
+        panic!(
+            "{file_name}: expected {CHROMOSOME_COUNT} lines, found {}",
+            lengths.len()
+        );
     }
     let mut chromosome_lengths = [0; CHROMOSOME_COUNT];
     chromosome_lengths.copy_from_slice(&lengths);
@@ -190,7 +193,10 @@ fn test_chromosome_aliases() {
     assert_eq!(chromosome_aliases("chrM"), vec!["chrM", "M", "MT", "chrMT"]);
     assert_eq!(chromosome_aliases("M"), vec!["M", "chrM", "MT", "chrMT"]);
     assert_eq!(chromosome_aliases("MT"), vec!["MT", "chrMT", "M", "chrM"]);
-    assert_eq!(chromosome_aliases("chrMT"), vec!["chrMT", "MT", "M", "chrM"]);
+    assert_eq!(
+        chromosome_aliases("chrMT"),
+        vec!["chrMT", "MT", "M", "chrM"]
+    );
 }
 
 #[test]

@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct CigarOperation {
-    pub cigar_op: u32
+    pub cigar_op: u32,
 }
 
 impl CigarOperation {

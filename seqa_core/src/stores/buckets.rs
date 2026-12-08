@@ -29,8 +29,8 @@ use object_store::aws::{AmazonS3Builder, AmazonS3ConfigKey, AwsAuthorizer};
 use object_store::azure::{AzureAuthorizer, AzureConfigKey, MicrosoftAzureBuilder};
 use object_store::client::{HttpClient, HttpRequest, HttpRequestBody};
 use object_store::gcp::GoogleCloudStorageBuilder;
-use quick_xml::events::Event;
 use quick_xml::Reader;
+use quick_xml::events::Event;
 use serde::{Deserialize, Serialize};
 
 use super::error::StoreError;
@@ -309,9 +309,10 @@ async fn list_gcs_buckets() -> Result<Vec<String>, StoreError> {
 /// endpoint requires a project.
 fn google_project_id() -> Result<String, StoreError> {
     if let Ok(project) = std::env::var("GOOGLE_PROJECT_ID")
-        && !project.is_empty() {
-            return Ok(project);
-        }
+        && !project.is_empty()
+    {
+        return Ok(project);
+    }
 
     let service_account_json = match std::env::var("GOOGLE_SERVICE_ACCOUNT_KEY") {
         Ok(inline) if !inline.is_empty() => inline,
@@ -323,9 +324,8 @@ fn google_project_id() -> Result<String, StoreError> {
                         .to_string(),
                 )
             })?;
-            std::fs::read_to_string(&path).map_err(|e| {
-                StoreError::ValidationError(format!("Could not read {path}: {e}"))
-            })?
+            std::fs::read_to_string(&path)
+                .map_err(|e| StoreError::ValidationError(format!("Could not read {path}: {e}")))?
         }
     };
 

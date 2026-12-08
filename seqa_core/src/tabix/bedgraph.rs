@@ -62,7 +62,6 @@ impl Display for BedGraphLine {
 }
 
 impl Feature for BedGraphLine {
-
     fn coordinate(&self) -> Coordinate {
         Coordinate {
             chromosome: self.chrom.clone(),

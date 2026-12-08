@@ -13,11 +13,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use crate::stores::{StoreService, error::StoreError};
+use log::{debug, error};
 use std::path::{Path, PathBuf};
 use tokio::fs;
 use tokio::io::AsyncWriteExt;
-use log::{debug, error};
-use crate::stores::{StoreService, error::StoreError};
 
 /// Determines the local cache path for an index file.
 ///
@@ -52,7 +52,13 @@ fn get_local_index_path(index_path: &str) -> PathBuf {
 fn index_cache_key(index_path: &str) -> String {
     index_path
         .chars()
-        .map(|character| if character.is_ascii_alphanumeric() { character } else { '_' })
+        .map(|character| {
+            if character.is_ascii_alphanumeric() {
+                character
+            } else {
+                '_'
+            }
+        })
         .collect()
 }
 
@@ -72,19 +78,23 @@ pub(crate) async fn get_or_download_index(
     let local_path = get_local_index_path(index_path);
 
     if !no_cache && local_path.exists() {
-        return fs::read(&local_path).await.map_err(|e| StoreError::CacheReadError {
-            key: index_path.to_string(),
-            source: e
-        });
+        return fs::read(&local_path)
+            .await
+            .map_err(|e| StoreError::CacheReadError {
+                key: index_path.to_string(),
+                source: e,
+            });
     }
 
     let bytes = store_service.get_object(index_path).await?;
 
-    if !no_cache
-        && let Err(e) = cache_index_locally(&local_path, &bytes).await {
-            error!("Warning: Failed to cache index locally at {}: {}",
-                local_path.display(), e);
-        }
+    if !no_cache && let Err(e) = cache_index_locally(&local_path, &bytes).await {
+        error!(
+            "Warning: Failed to cache index locally at {}: {}",
+            local_path.display(),
+            e
+        );
+    }
 
     Ok(bytes)
 }
@@ -119,9 +129,14 @@ async fn cache_index_locally(local_path: &Path, bytes: &[u8]) -> Result<(), std:
 fn delete_local_index(index_path: &str) {
     let local_path = get_local_index_path(index_path);
     if local_path.exists()
-        && let Err(e) = std::fs::remove_file(&local_path) {
-            debug!("Warning: Failed to delete cached index {}: {}", local_path.display(), e);
-        }
+        && let Err(e) = std::fs::remove_file(&local_path)
+    {
+        debug!(
+            "Warning: Failed to delete cached index {}: {}",
+            local_path.display(),
+            e
+        );
+    }
 }
 
 /// Deletes a locally cached index file when it goes out of scope.
@@ -162,7 +177,10 @@ mod tests {
     #[test]
     fn test_get_local_index_path_remote_https() {
         let path = get_local_index_path("https://example.com/data/sample.vcf.gz.tbi");
-        assert_eq!(path, PathBuf::from("./https___example_com_data_sample_vcf_gz_tbi"));
+        assert_eq!(
+            path,
+            PathBuf::from("./https___example_com_data_sample_vcf_gz_tbi")
+        );
     }
 
     #[test]

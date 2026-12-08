@@ -13,17 +13,30 @@ use crate::coordinate::Coordinate;
 use crate::indexes::constants::DEFAULT_ZOOM_PIXELS;
 use crate::stores::StoreService;
 
+/// The index embedded at the start of a BigWig or BigBed file.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct BigwigIndex {
+    /// Fixed-size file header.
     pub header: header::BigwigHeader,
+    /// Zoom headers, ordered from coarsest to finest.
     pub zoom_headers: Vec<ZoomHeader>,
+    /// Summary statistics over the whole file.
     pub total_summary: TotalSummary,
+    /// Mapping between chromosome names and ids.
     pub chromosome_tree: BigwigChrTree,
+    /// Number of data blocks in the file.
     pub data_count: u32,
+    /// Path of the file the index was read from.
     pub file_path: String,
 }
 
 impl BigwigIndex {
+    /// Reads the index from the file at `file_path`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SearchError::ReadError`] if the file cannot be read and
+    /// [`SearchError::ParseError`] if the index is malformed.
     pub async fn new(store: &StoreService, file_path: &str) -> Result<BigwigIndex, SearchError> {
         let bigwig_header = get_bigwig_header(store, file_path).await?;
         let detail_bytes = get_bigwig_detail_bytes(store, &bigwig_header, file_path).await?;
@@ -42,14 +55,22 @@ impl BigwigIndex {
         })
     }
 
+    /// Returns the coarsest zoom level whose reduction level is below the bases per pixel
+    /// for `coords`, or `None` to use full-resolution data.
     pub fn get_zoom_header(&self, coords: &Coordinate) -> Option<ZoomHeader> {
         let reduction_level = (coords.get_length() as f32) / DEFAULT_ZOOM_PIXELS;
         self.zoom_headers
             .iter()
             .find(|zoom| zoom.matches(reduction_level))
-            .map(|zoom| zoom.clone())
+            .cloned()
     }
 
+    /// Returns the byte offset where `zoom_header`'s R-tree ends: the next zoom level's
+    /// index offset, or the file size if it is the last.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SearchError::ReadError`] if the file size cannot be read.
     pub async fn get_end_for_zoom_header(
         &self,
         store: &StoreService,
@@ -70,6 +91,7 @@ impl BigwigIndex {
         }
     }
 
+    /// Returns the zoom header whose index follows `zoom_header`'s in the file, if any.
     pub fn get_next_zoom_header(&self, zoom_header: &ZoomHeader) -> Option<ZoomHeader> {
         let mut zoom_headers = self.zoom_headers.clone();
         zoom_headers.sort_by_key(|z| z.index_offset);
@@ -82,6 +104,12 @@ impl BigwigIndex {
         }
     }
 
+    /// Returns the byte offset where the full-resolution R-tree ends: the first zoom
+    /// header's index offset, or the file size if there are no zoom levels.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SearchError::ReadError`] if the file size cannot be read.
     pub async fn get_full_index_end(
         &self,
         store: &StoreService,
@@ -101,6 +129,11 @@ impl BigwigIndex {
         }
     }
 
+    /// Fetches the bytes for each range in `ranges`, one buffer per range.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SearchError::ReadError`] if any range cannot be read.
     pub async fn get_data(
         &self,
         store: &StoreService,

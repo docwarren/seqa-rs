@@ -14,17 +14,17 @@
 // limitations under the License.
 
 use super::{constants::MAX_BLOCK_SIZE, virtual_offset::VirtualOffset};
-use serde::{Deserialize, Serialize};
 use core::ops::Range;
+use serde::{Deserialize, Serialize};
 use std::array::TryFromSliceError;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum ChunkError {
     #[error("Parsing error")]
-    ParsingError{
+    ParsingError {
         #[source]
-        source: TryFromSliceError
+        source: TryFromSliceError,
     },
 }
 
@@ -32,7 +32,7 @@ pub enum ChunkError {
 pub struct Chunk {
     pub bin_number: u32,
     pub begin_vp: VirtualOffset,
-    pub end_vp: VirtualOffset
+    pub end_vp: VirtualOffset,
 }
 
 impl Chunk {
@@ -40,7 +40,7 @@ impl Chunk {
         Chunk {
             bin_number,
             begin_vp,
-            end_vp
+            end_vp,
         }
     }
 
@@ -48,20 +48,23 @@ impl Chunk {
         let first_block = self.begin_vp.block_offset;
         let last_block = self.end_vp.block_offset;
         Range {
-            start: first_block, 
-            end: last_block + MAX_BLOCK_SIZE
+            start: first_block,
+            end: last_block + MAX_BLOCK_SIZE,
         }
     }
 
     pub fn from_bytes(bytes: &[u8], bin_number: u32) -> Result<Self, ChunkError> {
+        let cnk_beg = u64::from_le_bytes(
+            bytes[..8]
+                .try_into()
+                .map_err(|e| ChunkError::ParsingError { source: e })?,
+        );
 
-        let cnk_beg = u64::from_le_bytes(bytes[..8]
-            .try_into()
-            .map_err(|e| ChunkError::ParsingError{ source: e })?);
-
-        let cnk_end = u64::from_le_bytes(bytes[8..16]
-            .try_into()
-            .map_err(|e| ChunkError::ParsingError{ source: e })?);
+        let cnk_end = u64::from_le_bytes(
+            bytes[8..16]
+                .try_into()
+                .map_err(|e| ChunkError::ParsingError { source: e })?,
+        );
 
         // Create TabixChunk and add to TabixBin
         let chunk = Chunk::new(
@@ -76,7 +79,9 @@ impl Chunk {
 
 impl Ord for Chunk {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.begin_vp.virtual_pointer.cmp(&other.begin_vp.virtual_pointer)
+        self.begin_vp
+            .virtual_pointer
+            .cmp(&other.begin_vp.virtual_pointer)
     }
 }
 impl PartialOrd for Chunk {

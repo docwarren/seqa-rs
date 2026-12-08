@@ -11,6 +11,13 @@ use crate::indexes::constants::{BIGWIG_HEADER_SIZE, BIGWIG_ZOOM_HEADER_SIZE};
 use crate::stores::StoreService;
 use std::ops::Range;
 
+/// Decodes every record in a decompressed zoom data block and keeps those that overlap `coord`.
+///
+/// A trailing fragment shorter than [`ZoomData::SIZE`] is ignored.
+///
+/// # Errors
+///
+/// Returns [`SearchError::ParseError`] if a record names a chromosome that is not in `chr_tree`.
 pub fn decode_zoom_bytes(
     bytes: &[u8],
     chr_tree: &BigwigChrTree,
@@ -38,6 +45,12 @@ pub fn decode_zoom_bytes(
 
     Ok(data_points)
 }
+
+/// Formats each record from [`decode_zoom_bytes`] as a tab-separated line.
+///
+/// # Errors
+///
+/// Returns the error from [`decode_zoom_bytes`].
 pub fn get_zoom_strings(
     bytes: &[u8],
     chr_tree: &BigwigChrTree,
@@ -56,6 +69,12 @@ fn get_bigwig_header_range() -> Range<u64> {
     }
 }
 
+/// Reads and parses the fixed-size header at the start of a BigWig or BigBed file.
+///
+/// # Errors
+///
+/// Returns [`SearchError::ReadError`] if the bytes cannot be read and
+/// [`SearchError::ParseError`] if they are too short.
 pub async fn get_bigwig_header(
     store: &StoreService,
     path_str: &str,
@@ -72,6 +91,12 @@ pub async fn get_bigwig_header(
     Ok(BigwigHeader::from_bytes(&header_bytes)?)
 }
 
+/// Reads everything from the start of the file up to and including the data count,
+/// which holds the zoom headers, total summary and chromosome tree.
+///
+/// # Errors
+///
+/// Returns [`SearchError::ReadError`] if the bytes cannot be read.
 pub async fn get_bigwig_detail_bytes(
     store: &StoreService,
     header: &BigwigHeader,
@@ -87,6 +112,11 @@ pub async fn get_bigwig_detail_bytes(
         })
 }
 
+/// Parses the zoom headers that follow the file header, ordered from coarsest to finest.
+///
+/// # Errors
+///
+/// Returns [`ParsingError::InsufficientBytes`] if `index_bytes` ends before the last header.
 pub fn get_zoom_headers(
     header: &BigwigHeader,
     index_bytes: &[u8],
@@ -115,16 +145,30 @@ pub fn get_zoom_headers(
     Ok(zoom_headers)
 }
 
+/// Parses the total summary, which sits between its offset and the chromosome tree.
+///
+/// # Errors
+///
+/// Returns the error from [`TotalSummary::from_bytes`].
+///
+/// # Panics
+///
+/// Panics if the header offsets fall outside `index_bytes`.
 pub fn get_total_summary(
     header: &BigwigHeader,
     index_bytes: &[u8],
 ) -> Result<TotalSummary, ParsingError> {
-    let start = header.total_summary_offset as usize;
+    let begin = header.total_summary_offset as usize;
     let end = header.chromosome_tree_offset as usize;
 
-    TotalSummary::from_bytes(&index_bytes[start..end])
+    TotalSummary::from_bytes(&index_bytes[begin..end])
 }
 
+/// Reads the data-block count from the last four bytes of `index_bytes`.
+///
+/// # Errors
+///
+/// Returns [`ParsingError::InsufficientBytes`] if `index_bytes` is shorter than four bytes.
 pub fn get_data_count(index_bytes: &[u8]) -> Result<u32, ParsingError> {
     if index_bytes.len() < 4 {
         return Err(ParsingError::InsufficientBytes);

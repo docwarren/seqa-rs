@@ -17,10 +17,10 @@ use clap::{Parser, Subcommand};
 use log::error;
 use seqa_core::api::search::search_features;
 use seqa_core::api::search_options::SearchOptions;
+use seqa_core::api::search_result::SearchResult;
 use seqa_core::reference_data;
 use seqa_core::stores::StoreService;
 use std::io::{self, Write};
-use seqa_core::api::search_result::SearchResult;
 
 #[derive(Parser, Debug)]
 #[command(author, version, about, long_about = None)]
@@ -78,7 +78,7 @@ enum Commands {
         /// Reference genome build (hg38, hg19, grch37, grch38). Defaults to grch38.
         #[arg(short = 'r', long, default_value = "grch38")]
         reference: String,
-    }
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -94,7 +94,7 @@ enum GeneCommands {
 
         /// Source (refseq / gencode)
         #[arg(short = 's', long, default_value = "refseq")]
-        source: String
+        source: String,
     },
 
     /// Print every gene symbol in the bundled reference data, one per line.
@@ -105,7 +105,7 @@ enum GeneCommands {
 
         /// Source (refseq / gencode)
         #[arg(short = 's', long, default_value = "refseq")]
-        source: String
+        source: String,
     },
 }
 
@@ -175,7 +175,10 @@ async fn main() -> Result<()> {
             run_gene_command(command);
             Ok(())
         }
-        Commands::Cytobands { chromosome, reference } => {
+        Commands::Cytobands {
+            chromosome,
+            reference,
+        } => {
             let stdout = io::stdout();
             let mut handle = stdout.lock();
             for c in reference_data::cytobands(&reference, &chromosome) {
@@ -184,7 +187,7 @@ async fn main() -> Result<()> {
                     "{}\t{}\t{}\t{}\t{}",
                     c.chromosome, c.begin, c.end, c.name, c.stain
                 )
-                    .is_err()
+                .is_err()
                 {
                     break;
                 }
@@ -196,7 +199,11 @@ async fn main() -> Result<()> {
 
 fn run_gene_command(command: GeneCommands) {
     match command {
-        GeneCommands::Coordinates { gene, reference, source } => {
+        GeneCommands::Coordinates {
+            gene,
+            reference,
+            source,
+        } => {
             let gene_entries = reference_data::gene_coordinates(&reference, &source);
             let gene_result = gene_entries.iter().find(|g| g.symbol == gene);
             if let Some(entry) = gene_result {
@@ -219,8 +226,9 @@ fn run_gene_command(command: GeneCommands) {
 }
 
 fn print_output(search_result: &SearchResult, options: &SearchOptions) -> io::Result<()> {
-
-    if (options.include_header || options.header_only) && let Some(header) = &search_result.header {
+    if (options.include_header || options.header_only)
+        && let Some(header) = &search_result.header
+    {
         write_lines(&header.to_lines())?;
     }
     for i in 0..search_result.coordinates.len() {
@@ -231,8 +239,6 @@ fn print_output(search_result: &SearchResult, options: &SearchOptions) -> io::Re
         write_lines(&search_result.lines[i])?;
     }
     Ok(())
-
-
 }
 
 fn write_lines(lines: &[String]) -> io::Result<()> {
@@ -262,7 +268,11 @@ mod tests {
         ])
         .unwrap();
         match cli.command {
-            Commands::Search { coordinates, with_header, .. } => {
+            Commands::Search {
+                coordinates,
+                with_header,
+                ..
+            } => {
                 assert_eq!(coordinates, vec!["chr1:1-100", "chr2:5,000-6,000", "chrX"]);
                 assert_eq!(with_header, Some(true));
             }

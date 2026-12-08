@@ -23,14 +23,12 @@ use object_store::local::LocalFileSystem;
 /// Builds an S3 store for `bucket`, with credentials and region from the `AWS_*`
 /// environment variables.
 pub fn get_s3_store_from_bucket(bucket: &str) -> Result<AmazonS3, StoreError> {
-    match AmazonS3Builder::from_env()
-        .with_bucket_name(bucket)
-        .build() {
+    match AmazonS3Builder::from_env().with_bucket_name(bucket).build() {
         Ok(store) => Ok(store),
         Err(e) => {
             log::error!("{}", e);
             Err(StoreError::StoreNotInitialized(format!("{}", e)))
-        },
+        }
     }
 }
 
@@ -38,12 +36,13 @@ pub fn get_s3_store_from_bucket(bucket: &str) -> Result<AmazonS3, StoreError> {
 pub fn get_gc_store_from_bucket(bucket: &str) -> Result<GoogleCloudStorage, StoreError> {
     match GoogleCloudStorageBuilder::from_env()
         .with_bucket_name(bucket)
-        .build() {
+        .build()
+    {
         Ok(store) => Ok(store),
         Err(e) => {
             log::error!("{}", e);
             Err(StoreError::StoreNotInitialized(format!("{}", e)))
-        },
+        }
     }
 }
 
@@ -51,12 +50,13 @@ pub fn get_gc_store_from_bucket(bucket: &str) -> Result<GoogleCloudStorage, Stor
 pub fn get_azure_store_from_container(container_name: &str) -> Result<MicrosoftAzure, StoreError> {
     match MicrosoftAzureBuilder::from_env()
         .with_container_name(container_name)
-        .build() {
+        .build()
+    {
         Ok(store) => Ok(store),
         Err(e) => {
             eprintln!("{}", e);
             Err(StoreError::StoreNotInitialized(format!("{}", e)))
-        },
+        }
     }
 }
 

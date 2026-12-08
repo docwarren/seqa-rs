@@ -13,9 +13,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 use super::overlaps::Overlaps;
-use crate::bigwig::index::r_tree::r_tree_node::RTreeNode;
 use crate::api::parsing_error::ParsingError;
-
+use crate::bigwig::index::r_tree::r_tree_node::RTreeNode;
 
 #[derive(Debug, Clone, Default)]
 pub struct RTreeNonLeaf {
@@ -28,7 +27,6 @@ pub struct RTreeNonLeaf {
 }
 
 impl RTreeNonLeaf {
-
     pub const SIZE: usize = 24; // Size of the RTreeNonLeaf in bytes
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, ParsingError> {
@@ -55,7 +53,9 @@ impl RTreeNonLeaf {
 
 impl Overlaps for RTreeNonLeaf {
     fn overlaps(&self, chr_id1: u32, chr_id2: u32, start: u32, end: u32) -> bool {
-        ((chr_id2 > self.start_chrom_idx) || (chr_id2 == self.start_chrom_idx && end >= self.start_base)) &&
-        ((chr_id1 < self.end_chrom_idx) || (chr_id1 == self.end_chrom_idx && start <= self.end_base))
+        ((chr_id2 > self.start_chrom_idx)
+            || (chr_id2 == self.start_chrom_idx && end >= self.start_base))
+            && ((chr_id1 < self.end_chrom_idx)
+                || (chr_id1 == self.end_chrom_idx && start <= self.end_base))
     }
 }

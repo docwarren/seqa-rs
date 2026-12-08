@@ -48,7 +48,11 @@ impl RTreeNode {
         let reserved = bytes[1];
         let count = u16::from_le_bytes(bytes[2..4].try_into()?);
 
-        assert_eq!(reserved, 0, "Reserved byte should be zero, found: {}", reserved);
+        assert_eq!(
+            reserved, 0,
+            "Reserved byte should be zero, found: {}",
+            reserved
+        );
 
         let mut children = Vec::new();
         let mut offset = RTreeNode::SIZE;
@@ -69,7 +73,7 @@ impl RTreeNode {
                 let child_range = (child_start - root_offset)..;
                 let child_bytes = &bytes[child_range];
                 non_leaf.child = RTreeNode::from_bytes(child_bytes, child_start)?;
-                
+
                 children.push(RTreeNodeType::NonLeaf(non_leaf));
                 offset += RTreeNonLeaf::SIZE;
             }
@@ -89,29 +93,46 @@ mod tests {
     use super::*;
 
     /// Helper: write a non-leaf item (24 bytes) into buf at the given offset.
-    fn write_non_leaf(buf: &mut Vec<u8>, offset: usize, start_chrom: u32, start_base: u32, end_chrom: u32, end_base: u32, child_offset: u64) {
-        buf[offset..offset+4].copy_from_slice(&start_chrom.to_le_bytes());
-        buf[offset+4..offset+8].copy_from_slice(&start_base.to_le_bytes());
-        buf[offset+8..offset+12].copy_from_slice(&end_chrom.to_le_bytes());
-        buf[offset+12..offset+16].copy_from_slice(&end_base.to_le_bytes());
-        buf[offset+16..offset+24].copy_from_slice(&child_offset.to_le_bytes());
+    fn write_non_leaf(
+        buf: &mut Vec<u8>,
+        offset: usize,
+        start_chrom: u32,
+        start_base: u32,
+        end_chrom: u32,
+        end_base: u32,
+        child_offset: u64,
+    ) {
+        buf[offset..offset + 4].copy_from_slice(&start_chrom.to_le_bytes());
+        buf[offset + 4..offset + 8].copy_from_slice(&start_base.to_le_bytes());
+        buf[offset + 8..offset + 12].copy_from_slice(&end_chrom.to_le_bytes());
+        buf[offset + 12..offset + 16].copy_from_slice(&end_base.to_le_bytes());
+        buf[offset + 16..offset + 24].copy_from_slice(&child_offset.to_le_bytes());
     }
 
     /// Helper: write a node header (4 bytes) into buf at the given offset.
     fn write_node_header(buf: &mut Vec<u8>, offset: usize, is_leaf: bool, count: u16) {
         buf[offset] = if is_leaf { 1 } else { 0 };
-        buf[offset+1] = 0; // reserved
-        buf[offset+2..offset+4].copy_from_slice(&count.to_le_bytes());
+        buf[offset + 1] = 0; // reserved
+        buf[offset + 2..offset + 4].copy_from_slice(&count.to_le_bytes());
     }
 
     /// Helper: write a leaf item (32 bytes) into buf at the given offset.
-    fn write_leaf(buf: &mut Vec<u8>, offset: usize, start_chrom: u32, start_base: u32, end_chrom: u32, end_base: u32, data_offset: u64, data_size: u64) {
-        buf[offset..offset+4].copy_from_slice(&start_chrom.to_le_bytes());
-        buf[offset+4..offset+8].copy_from_slice(&start_base.to_le_bytes());
-        buf[offset+8..offset+12].copy_from_slice(&end_chrom.to_le_bytes());
-        buf[offset+12..offset+16].copy_from_slice(&end_base.to_le_bytes());
-        buf[offset+16..offset+24].copy_from_slice(&data_offset.to_le_bytes());
-        buf[offset+24..offset+32].copy_from_slice(&data_size.to_le_bytes());
+    fn write_leaf(
+        buf: &mut Vec<u8>,
+        offset: usize,
+        start_chrom: u32,
+        start_base: u32,
+        end_chrom: u32,
+        end_base: u32,
+        data_offset: u64,
+        data_size: u64,
+    ) {
+        buf[offset..offset + 4].copy_from_slice(&start_chrom.to_le_bytes());
+        buf[offset + 4..offset + 8].copy_from_slice(&start_base.to_le_bytes());
+        buf[offset + 8..offset + 12].copy_from_slice(&end_chrom.to_le_bytes());
+        buf[offset + 12..offset + 16].copy_from_slice(&end_base.to_le_bytes());
+        buf[offset + 16..offset + 24].copy_from_slice(&data_offset.to_le_bytes());
+        buf[offset + 24..offset + 32].copy_from_slice(&data_size.to_le_bytes());
     }
 
     #[test]
@@ -293,7 +314,7 @@ mod tests {
         let mut buf = vec![0u8; buf_size];
 
         let leaf1_abs = root_offset + 4 + 2 * RTreeNonLeaf::SIZE; // 3052
-        let leaf2_abs = leaf1_abs + 4 + RTreeLeaf::SIZE;           // 3088
+        let leaf2_abs = leaf1_abs + 4 + RTreeLeaf::SIZE; // 3088
 
         write_node_header(&mut buf, 0, false, 2);
         write_non_leaf(&mut buf, 4, 0, 0, 0, 500, leaf1_abs as u64);

@@ -85,7 +85,6 @@ pub async fn bam_search(
     store_service: &StoreService,
     options: &SearchOptions,
 ) -> Result<SearchResult, SearchError> {
-
     let mut result = SearchResult::new();
     result.coordinates = options.coordinates.iter().map(|c| c.to_string()).collect();
 
@@ -130,12 +129,13 @@ pub async fn bam_search(
                 source: e,
             })?;
 
-        let raw_data = decompress_chunks(&chunks, &compressed)
-            .await
-            .map_err(|e| SearchError::CodecError {
-                path: options.file_path.to_string(),
-                source: e,
-            })?;
+        let raw_data =
+            decompress_chunks(&chunks, &compressed)
+                .await
+                .map_err(|e| SearchError::CodecError {
+                    path: options.file_path.to_string(),
+                    source: e,
+                })?;
 
         let lines = data_to_lines(&raw_data.concat(), coord, &options.cigar_format, bam_header)?;
         result.lines.push(lines);

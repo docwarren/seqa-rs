@@ -20,11 +20,11 @@ pub struct SubBlock {
     pub s1: u8,
     pub s2: u8,
     pub slen: u16,
-    pub bsize: u16
+    pub bsize: u16,
 }
 
 pub struct BgZipBlock {
-	pub id1: u8,
+    pub id1: u8,
     pub id2: u8,
     pub cm: u8,
     pub flg: u8,
@@ -35,7 +35,7 @@ pub struct BgZipBlock {
     pub sub_block: SubBlock,
     pub cdata: Vec<u8>,
     pub crc: u32,
-    pub i_size: u32
+    pub i_size: u32,
 }
 
 impl Default for BgZipBlock {
@@ -53,11 +53,11 @@ impl Default for BgZipBlock {
                 s1: 0,
                 s2: 0,
                 slen: 0,
-                bsize: 0
+                bsize: 0,
             },
             cdata: Vec::new(),
             crc: 0,
-            i_size: 0
+            i_size: 0,
         }
     }
 }
@@ -73,9 +73,9 @@ impl BgZipBlock {
 
         let remaining = bytes.len() - i;
         if remaining < 18 {
-            return Err(CodecError::ByteLengthError{
+            return Err(CodecError::ByteLengthError {
                 expected: 18,
-                actual: bytes.len() - i
+                actual: bytes.len() - i,
             });
         }
 
@@ -89,12 +89,12 @@ impl BgZipBlock {
         bgzip.flg = bytes[i];
         i += 1;
 
-        bgzip.mtime = u32::from_le_bytes(bytes[i..i+4]
-            .try_into()
-            .map_err(|e| CodecError::ParsingError {
+        bgzip.mtime = u32::from_le_bytes(bytes[i..i + 4].try_into().map_err(|e| {
+            CodecError::ParsingError {
                 field: "mtime".to_string(),
-                source: Box::new(e)
-            })?);
+                source: Box::new(e),
+            }
+        })?);
         i += 4;
 
         bgzip.xfl = bytes[i];
@@ -102,12 +102,12 @@ impl BgZipBlock {
         bgzip.os = bytes[i];
         i += 1;
 
-        bgzip.xlen = u16::from_le_bytes(bytes[i..i+2]
-            .try_into()
-            .map_err(|e| CodecError::ParsingError {
+        bgzip.xlen = u16::from_le_bytes(bytes[i..i + 2].try_into().map_err(|e| {
+            CodecError::ParsingError {
                 field: "xlen".to_string(),
-                source: Box::new(e)
-            })?);
+                source: Box::new(e),
+            }
+        })?);
         i += 2;
 
         let xtra_fields_end = i + bgzip.xlen as usize;
@@ -116,29 +116,26 @@ impl BgZipBlock {
         let sub_block = SubBlock {
             s1: bytes[i],
             s2: bytes[i + 1],
-            slen: u16::from_le_bytes(bytes[i + 2..i + 4]
-                .try_into()
-                .map_err(|e| CodecError::ParsingError {
+            slen: u16::from_le_bytes(bytes[i + 2..i + 4].try_into().map_err(|e| {
+                CodecError::ParsingError {
                     field: "slen".to_string(),
-                    source: Box::new(e)
-                })?),
-            bsize: u16::from_le_bytes(bytes[i + 4..i + 6]
-                .try_into()
-                .map_err(|e| CodecError::ParsingError {
+                    source: Box::new(e),
+                }
+            })?),
+            bsize: u16::from_le_bytes(bytes[i + 4..i + 6].try_into().map_err(|e| {
+                CodecError::ParsingError {
                     field: "bsize".to_string(),
-                    source: Box::new(e)
-                })?)
+                    source: Box::new(e),
+                }
+            })?),
         };
         i += 6;
         bgzip.sub_block = sub_block;
 
         let expected = bgzip.sub_block.bsize as usize;
-        let actual =  bytes.len() - start_i;
+        let actual = bytes.len() - start_i;
         if actual < expected {
-            return Err(CodecError::ByteLengthError {
-                expected,
-                actual
-            });
+            return Err(CodecError::ByteLengthError { expected, actual });
         }
         // Skip the remainder of the extra fields
         while i < xtra_fields_end {
@@ -151,20 +148,20 @@ impl BgZipBlock {
         i += cdata_len;
 
         // Read CRC and ISIZE
-        bgzip.crc = u32::from_le_bytes(bytes[i..i+4]
-            .try_into()
-            .map_err(|e| CodecError::ParsingError {
+        bgzip.crc = u32::from_le_bytes(bytes[i..i + 4].try_into().map_err(|e| {
+            CodecError::ParsingError {
                 field: "crc".to_string(),
-                source: Box::new(e)
-            })?);
+                source: Box::new(e),
+            }
+        })?);
         i += 4;
 
-        bgzip.i_size = u32::from_le_bytes(bytes[i..i+4]
-            .try_into()
-            .map_err(|e| CodecError::ParsingError {
+        bgzip.i_size = u32::from_le_bytes(bytes[i..i + 4].try_into().map_err(|e| {
+            CodecError::ParsingError {
                 field: "i_size".to_string(),
-                source: Box::new(e)
-            })?);
+                source: Box::new(e),
+            }
+        })?);
 
         Ok(bgzip)
     }

@@ -46,8 +46,8 @@ async fn bam_chr12() {
 #[tokio::test]
 async fn bam_chr12_more() {
     let _guard = IndexGuard::new(S3_BAM_INDEX);
-    use seqa_core::api::search_options::SearchOptions;
     use seqa_core::api::search::search_features;
+    use seqa_core::api::search_options::SearchOptions;
     use seqa_core::stores::StoreService;
 
     let options = SearchOptions::new(S3_BAM, &vec!["chr12:10000000-10010000".to_string()])
@@ -66,8 +66,8 @@ async fn bam_chr12_more() {
 #[tokio::test]
 async fn bam_chr1() {
     let _guard = IndexGuard::new(S3_BAM_INDEX);
-    use seqa_core::api::search_options::SearchOptions;
     use seqa_core::api::search::search_features;
+    use seqa_core::api::search_options::SearchOptions;
     use seqa_core::stores::StoreService;
 
     let options = SearchOptions::new(S3_BAM, &vec!["chr1:10000000-10200000".to_string()])
@@ -86,8 +86,8 @@ async fn bam_chr1() {
 #[tokio::test]
 async fn bam_chr_m() {
     let _guard = IndexGuard::new(S3_BAM_INDEX);
-    use seqa_core::api::search_options::SearchOptions;
     use seqa_core::api::search::search_features;
+    use seqa_core::api::search_options::SearchOptions;
     use seqa_core::stores::StoreService;
 
     let options = SearchOptions::new(S3_BAM, &vec!["chrM:1-1".to_string()])
@@ -120,7 +120,10 @@ async fn bam_multiple_coordinates() {
     use seqa_core::stores::StoreService;
     let options = SearchOptions::new(
         S3_BAM,
-        &vec!["chr1:10000000-10000000".to_string(), "chr12:10000000-10000000".to_string()],
+        &vec![
+            "chr1:10000000-10000000".to_string(),
+            "chr12:10000000-10000000".to_string(),
+        ],
     )
     .unwrap()
     .set_index_path(S3_BAM_INDEX)
@@ -175,7 +178,10 @@ async fn bam_header_only_returns_empty_lines() {
     use seqa_core::stores::StoreService;
     let options = SearchOptions::new(
         S3_BAM,
-        &vec!["chr1:10000000-10000000".to_string(), "chr12:10000000-10000000".to_string()],
+        &vec![
+            "chr1:10000000-10000000".to_string(),
+            "chr12:10000000-10000000".to_string(),
+        ],
     )
     .unwrap()
     .set_index_path(S3_BAM_INDEX)

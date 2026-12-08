@@ -27,11 +27,10 @@ pub struct RTreeHeader {
     pub end_base: u32,
     pub end_file_offset: u64,
     pub items_per_slot: u32,
-    pub reserved: u32
+    pub reserved: u32,
 }
 
 impl RTreeHeader {
-
     pub const SIZE: usize = 48;
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, ParsingError> {
@@ -50,8 +49,12 @@ impl RTreeHeader {
         let items_per_slot = u32::from_le_bytes(bytes[40..44].try_into()?);
         let reserved = u32::from_le_bytes(bytes[44..48].try_into()?);
 
-        assert_eq!(reserved, 0, "RTree Header Reserved byte should be zero, found: {}", reserved);
-        
+        assert_eq!(
+            reserved, 0,
+            "RTree Header Reserved byte should be zero, found: {}",
+            reserved
+        );
+
         Ok(RTreeHeader {
             magic,
             block_size,

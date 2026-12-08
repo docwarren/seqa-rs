@@ -18,10 +18,10 @@ use thiserror::Error;
 #[derive(Error, Debug)]
 pub enum StoreError {
     #[error("Cache Rear error")]
-    CacheReadError{
+    CacheReadError {
         key: String,
         #[source]
-        source: std::io::Error
+        source: std::io::Error,
     },
 
     #[error("Failed to parse URL: {0}")]
@@ -32,10 +32,10 @@ pub enum StoreError {
 
     #[error("Failed to create object store: {0}")]
     ObjectStoreCreationError(#[from] object_store::Error),
-    
+
     #[error("Validation error: {0}")]
     ValidationError(String),
-    
+
     #[error("Store not initialized")]
     StoreNotInitialized(String),
 
@@ -46,5 +46,5 @@ pub enum StoreError {
     PathError(#[from] std::io::Error),
 
     #[error("Put error: {0}")]
-    PutError(String)
+    PutError(String),
 }

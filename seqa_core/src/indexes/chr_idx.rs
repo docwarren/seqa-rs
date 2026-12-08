@@ -13,15 +13,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 use crate::indexes::bin::Bin;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChrIdx {
     pub bins: HashMap<u32, Bin>,
-    pub intervals: Vec<u64>
+    pub intervals: Vec<u64>,
 }
 
 impl ChrIdx {

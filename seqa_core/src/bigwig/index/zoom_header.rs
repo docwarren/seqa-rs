@@ -13,15 +13,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use serde::{Deserialize, Serialize};
 use crate::api::parsing_error::ParsingError;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ZoomHeader {
     pub reduction_level: u32,
     pub reserved: u32,
     pub data_offset: u64,
-    pub index_offset: u64
+    pub index_offset: u64,
 }
 
 impl Default for ZoomHeader {
@@ -36,7 +36,7 @@ impl ZoomHeader {
             reduction_level: 0,
             reserved: 0,
             data_offset: 0,
-            index_offset: 0
+            index_offset: 0,
         }
     }
 
@@ -54,7 +54,7 @@ impl ZoomHeader {
             reduction_level,
             reserved,
             data_offset,
-            index_offset
+            index_offset,
         })
     }
 }

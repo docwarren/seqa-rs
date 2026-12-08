@@ -20,4 +20,3 @@ pub struct BamReference {
     pub name: String,
     pub length: u32,
 }
-

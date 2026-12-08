@@ -13,14 +13,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use std::ops::Range;
-use serde::{ Serialize, Deserialize};
 use crate::api::search_error::SearchError;
 use crate::codecs::bgzip;
 use crate::indexes::constants::MAX_BLOCK_SIZE;
 use crate::indexes::virtual_offset::VirtualOffset;
 use crate::stores::StoreService;
 use crate::traits::to_lines::ToLines;
+use serde::{Deserialize, Serialize};
+use std::ops::Range;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TabixHeader {
@@ -44,35 +44,39 @@ impl TabixHeader {
         first_vp: VirtualOffset,
     ) -> Result<Self, SearchError> {
         let compressed_bytes = store
-            .get_range(file_path, Range {
-                start: 0u64,
-                end: first_vp.block_offset + MAX_BLOCK_SIZE,
-            })
+            .get_range(
+                file_path,
+                Range {
+                    start: 0u64,
+                    end: first_vp.block_offset + MAX_BLOCK_SIZE,
+                },
+            )
             .await
             .map_err(|e| SearchError::ReadError {
                 source: e,
-                path: file_path.to_string()
+                path: file_path.to_string(),
             })?;
 
-        let block_sizes = bgzip::from_bytes(&compressed_bytes)
-            .map_err(|e| SearchError::CodecError {
+        let block_sizes =
+            bgzip::from_bytes(&compressed_bytes).map_err(|e| SearchError::CodecError {
                 path: file_path.to_string(),
-                source: e
+                source: e,
             })?;
 
-        let bytes = bgzip::decompress(&block_sizes, &compressed_bytes)
-            .map_err(|e| SearchError::CodecError {
+        let bytes = bgzip::decompress(&block_sizes, &compressed_bytes).map_err(|e| {
+            SearchError::CodecError {
                 path: file_path.to_string(),
-                source: e
-            })?;
+                source: e,
+            }
+        })?;
 
         let header_str = String::from_utf8_lossy(&bytes);
 
-        let lines = header_str.lines()
-            .filter(|line| {
-                line.starts_with('#')
-            })
-            .map(|line| line.to_string()).collect();
+        let lines = header_str
+            .lines()
+            .filter(|line| line.starts_with('#'))
+            .map(|line| line.to_string())
+            .collect();
 
         Ok(TabixHeader { lines })
     }

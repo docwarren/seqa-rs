@@ -12,8 +12,8 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-use serde::{Deserialize, Serialize};
 use crate::api::parsing_error::ParsingError;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChrTreeHeader {
@@ -46,7 +46,6 @@ impl ChrTreeHeader {
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, ParsingError> {
-
         if bytes.len() < ChrTreeHeader::SIZE {
             return Err(ParsingError::InsufficientBytes);
         }
@@ -58,7 +57,11 @@ impl ChrTreeHeader {
         let item_count = u64::from_le_bytes(bytes[16..24].try_into()?);
         let reserved = u64::from_le_bytes(bytes[24..32].try_into()?);
 
-        assert_eq!(reserved, 0, "Chromosome Tree Header Reserved byte should be zero, found: {}", reserved);
+        assert_eq!(
+            reserved, 0,
+            "Chromosome Tree Header Reserved byte should be zero, found: {}",
+            reserved
+        );
 
         Ok(ChrTreeHeader {
             _magic: magic,

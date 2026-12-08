@@ -125,7 +125,10 @@ async fn unpadded_base64_is_rejected_and_nothing_written() {
         data: "SGVsbG8gd29ybGQ".to_string(),
     };
     let result = save_note(&store, &request).await;
-    assert!(matches!(result, Err(NotesError::InvalidData { .. })), "{result:?}");
+    assert!(
+        matches!(result, Err(NotesError::InvalidData { .. })),
+        "{result:?}"
+    );
     assert!(store.get_object(&path).await.is_err());
 }
 
@@ -139,7 +142,10 @@ async fn url_safe_base64_is_rejected() {
         data: "_-8=".to_string(),
     };
     let result = save_note(&store, &request).await;
-    assert!(matches!(result, Err(NotesError::InvalidData { .. })), "{result:?}");
+    assert!(
+        matches!(result, Err(NotesError::InvalidData { .. })),
+        "{result:?}"
+    );
     assert!(store.get_object(&path).await.is_err());
 }
 
@@ -158,7 +164,10 @@ async fn read_object_through_traversal_is_rejected_before_the_store() {
     let store = StoreService::new();
     let path = "s3://com.gmail.docarw/test_data/notes/../NA12877.bam";
     let result = read_note(&store, path).await;
-    assert!(matches!(result, Err(NotesError::InvalidPath(_))), "{result:?}");
+    assert!(
+        matches!(result, Err(NotesError::InvalidPath(_))),
+        "{result:?}"
+    );
 }
 
 #[tokio::test]

@@ -13,9 +13,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use std::io::prelude::*;
-use flate2::read::GzDecoder;
 use crate::codecs::codec_error::CodecError;
+use flate2::read::GzDecoder;
+use std::io::prelude::*;
 
 // Uncompresses a Gz Encoded vector of bytes and returns a u8 vec or error
 // Here &[u8] implements Read
@@ -27,7 +27,7 @@ pub fn gzip_decompress(bytes: &[u8]) -> Result<Vec<u8>, CodecError> {
         Ok(_) => Ok(decompressed),
         Err(e) => Err(CodecError::ReaderError {
             decoder_used: "Gzip".to_string(),
-            source: e
+            source: e,
         }),
     }
 }

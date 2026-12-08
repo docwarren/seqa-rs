@@ -13,9 +13,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use std::time::Duration;
 use moka::future::Cache;
 use seqa_core::{BaiIndex, BamHeader, FaiIndex, TabixHeader, TabixIndex};
+use std::time::Duration;
 
 const IDLE_TTL: Duration = Duration::from_secs(600);
 

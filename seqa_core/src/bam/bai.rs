@@ -12,6 +12,9 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+use crate::api::parsing_error::ParsingError;
+use crate::api::search_error::SearchError;
+use crate::byte_util::{read_slice, read_u32, read_u64};
 use crate::indexes::bin::Bin;
 use crate::indexes::chr_idx::ChrIdx;
 use crate::indexes::chunk::Chunk;
@@ -19,9 +22,6 @@ use crate::indexes::virtual_offset::VirtualOffset;
 use crate::stores::StoreService;
 use crate::traits::sam_index::SamIndex;
 use serde::{Deserialize, Serialize};
-use crate::api::parsing_error::ParsingError;
-use crate::api::search_error::SearchError;
-use crate::byte_util::{ read_slice, read_u32, read_u64 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct BaiIndex {
@@ -57,11 +57,13 @@ impl BaiIndex {
         idx_path: &str,
         no_cache: bool,
     ) -> Result<Self, SearchError> {
-        let bytes = crate::indexes::index_cache::get_or_download_index(
-            store_service,
-            idx_path,
-            no_cache
-        ).await.map_err(|e| SearchError::ReadError { path: idx_path.to_string(), source: e })?;
+        let bytes =
+            crate::indexes::index_cache::get_or_download_index(store_service, idx_path, no_cache)
+                .await
+                .map_err(|e| SearchError::ReadError {
+                    path: idx_path.to_string(),
+                    source: e,
+                })?;
         Ok(BaiIndex::from_bytes(&bytes)?)
     }
 
@@ -77,7 +79,6 @@ impl BaiIndex {
 
         // Read references
         for _ in 0..bai_index.n_ref {
-
             let mut chr_idx = ChrIdx::new();
 
             let n_bin = read_u32(bytes, i)?;
@@ -85,7 +86,6 @@ impl BaiIndex {
 
             // Read bins
             for _ in 0..n_bin {
-
                 let bin_number = read_u32(bytes, i)?;
                 i += 4;
 
@@ -102,22 +102,25 @@ impl BaiIndex {
                 for _ in 0..n_chunk {
                     let chunk_bytes = read_slice(bytes, i, 16)?;
                     let chunk = Chunk::from_bytes(chunk_bytes, bin_number)
-                        .map_err(|e| ParsingError::ChunkError {
-                            source: e
-                        })?;
+                        .map_err(|e| ParsingError::ChunkError { source: e })?;
                     i += 16;
                     chunks.push(chunk);
 
                     // Update first_feature_offset if this chunk's begin_vp is less than the current first_feature_offset
-                    if chunk.begin_vp.virtual_pointer < bai_index.first_feature_offset.virtual_pointer {
+                    if chunk.begin_vp.virtual_pointer
+                        < bai_index.first_feature_offset.virtual_pointer
+                    {
                         bai_index.first_feature_offset = chunk.begin_vp;
                     }
                 }
 
-                chr_idx.bins.insert(bin_number, Bin {
-                    bin: bin_number,
-                    chunks,
-                });
+                chr_idx.bins.insert(
+                    bin_number,
+                    Bin {
+                        bin: bin_number,
+                        chunks,
+                    },
+                );
             }
 
             let n_intv = read_u32(bytes, i)?;

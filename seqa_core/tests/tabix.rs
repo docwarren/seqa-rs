@@ -123,11 +123,17 @@ async fn vcf_chr4() {
 #[tokio::test]
 async fn vcf_multiple_coords() {
     let _guard = IndexGuard::new(S3_VCF_INDEX); // Automatically deletes index on scope exit, even on panic!
-    let options = SearchOptions::new(S3_VCF, &vec!["chr12:1-120000".to_string(), "chrX:154927181-154929412".to_string()])
-        .unwrap()
-        .set_index_path(S3_VCF_INDEX)
-        .set_output_format("vcf")
-        .set_include_header(false);
+    let options = SearchOptions::new(
+        S3_VCF,
+        &vec![
+            "chr12:1-120000".to_string(),
+            "chrX:154927181-154929412".to_string(),
+        ],
+    )
+    .unwrap()
+    .set_index_path(S3_VCF_INDEX)
+    .set_output_format("vcf")
+    .set_include_header(false);
 
     let store_service = StoreService::new();
     let result = search_features(&store_service, &options)
@@ -356,7 +362,10 @@ async fn vcf_header_only_returns_empty_lines() {
     let _guard = IndexGuard::new(S3_VCF_INDEX); // Automatically deletes index on scope exit, even on panic!
     let options = SearchOptions::new(
         S3_VCF,
-        &vec!["chr12:1-120000".to_string(), "chrX:154927181-154929412".to_string()],
+        &vec![
+            "chr12:1-120000".to_string(),
+            "chrX:154927181-154929412".to_string(),
+        ],
     )
     .unwrap()
     .set_index_path(S3_VCF_INDEX)
@@ -375,7 +384,10 @@ async fn vcf_header_only_returns_empty_lines() {
 
 #[tokio::test]
 async fn vcf_local_last_chromosome_near_end_of_file() {
-    let local_vcf = format!("file://{}/mock_data/NA12878.gatk.cnv.vcf.gz", env!("CARGO_MANIFEST_DIR"));
+    let local_vcf = format!(
+        "file://{}/mock_data/NA12878.gatk.cnv.vcf.gz",
+        env!("CARGO_MANIFEST_DIR")
+    );
     let options = SearchOptions::new(&local_vcf, &vec!["chrY".to_string()])
         .unwrap()
         .set_output_format("vcf")

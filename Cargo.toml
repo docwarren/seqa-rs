@@ -8,7 +8,7 @@ members = [
 ,   "seqa_api"
 ,   "seqa_obos"
 ,   "seqa_agent"
-, "seqa_draw"]
+]
 
 [profile.release]
 debug = true

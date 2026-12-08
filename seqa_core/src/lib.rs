@@ -71,6 +71,15 @@
 //! - `file://` or a local path (`/`, `./`, `../`) — local filesystem
 //! - `http(s)://` — HTTP/HTTPS
 //!
+//! ## Decoded BigWig and BigBed records
+//!
+//! [`bigwig`] is public so callers can get typed records instead of text lines:
+//! [`bigwig::bigwig_search::fetch_data`] and [`bigwig::bigwig_search::decompress`] return
+//! the data blocks for each coordinate, and [`bigwig::bigwig_search::decode_bw_data`],
+//! [`bigwig::bigbed_search::decode_bb_data`] and [`bigwig::index::util::decode_zoom_bytes`]
+//! turn a block into [`bigwig::bigwig_data::DataPoint`]s, [`bigwig::bigbed_data::BigbedData`]
+//! or [`bigwig::zoom_data::ZoomData`].
+//!
 //! ## Reference data
 //!
 //! [`reference_data`] provides gene coordinates (RefSeq and GENCODE) and cytobands for hg19

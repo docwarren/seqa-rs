@@ -24,25 +24,22 @@ pub struct ChrTreeNonLeaf {
 }
 
 impl ChrTreeNonLeaf {
-
     pub fn from_bytes(
         bytes: &[u8],
         start_offset: usize,
         key_size: u32,
-
     ) -> Result<(Self, usize), ParsingError> {
-
         if bytes.len() < 8 + key_size as usize {
             return Err(ParsingError::InsufficientBytes);
         }
         let offset = start_offset;
 
-        let key_bytes= &bytes[offset..offset + key_size as usize]
+        let key_bytes = &bytes[offset..offset + key_size as usize]
             .iter()
             .filter(|&&b| b != 0)
             .cloned()
             .collect::<Vec<u8>>();
-        
+
         let key = String::from_utf8_lossy(key_bytes).to_string();
         let range = offset + key_size as usize..offset + key_size as usize + 8;
         let child_offset = u64::from_le_bytes(bytes[range].try_into()?);

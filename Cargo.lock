@@ -2633,7 +2633,7 @@ dependencies = [
 
 [[package]]
 name = "seqa_core"
-version = "11.1.0"
+version = "12.0.0"
 dependencies = [
  "bstr",
  "flate2",
@@ -2649,15 +2649,6 @@ dependencies = [
  "thiserror",
  "tokio",
  "url",
-]
-
-[[package]]
-name = "seqa_draw"
-version = "0.1.0"
-dependencies = [
- "seqa_core",
- "thiserror",
- "tokio",
 ]
 
 [[package]]

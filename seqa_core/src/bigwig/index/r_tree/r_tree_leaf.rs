@@ -26,7 +26,6 @@ pub struct RTreeLeaf {
 }
 
 impl RTreeLeaf {
-
     pub const SIZE: usize = 32; // Size of the RTreeLeaf in bytes
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, ParsingError> {
@@ -53,8 +52,10 @@ impl RTreeLeaf {
 }
 
 impl Overlaps for RTreeLeaf {
-    fn overlaps(&self, chr_id1: u32, chr_id2: u32,start: u32, end: u32) -> bool {
-        ((chr_id2 > self.start_chrom_idx) || (chr_id2 == self.start_chrom_idx && end >= self.start_base)) &&
-        ((chr_id1 < self.end_chrom_idx) || (chr_id1 == self.end_chrom_idx && start <= self.end_base))
+    fn overlaps(&self, chr_id1: u32, chr_id2: u32, start: u32, end: u32) -> bool {
+        ((chr_id2 > self.start_chrom_idx)
+            || (chr_id2 == self.start_chrom_idx && end >= self.start_base))
+            && ((chr_id1 < self.end_chrom_idx)
+                || (chr_id1 == self.end_chrom_idx && start <= self.end_base))
     }
 }

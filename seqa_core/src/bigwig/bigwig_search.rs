@@ -12,6 +12,7 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+use crate::api::parsing_error::ParsingError;
 use crate::api::search_error::SearchError;
 use crate::api::search_options::SearchOptions;
 use crate::api::search_result::SearchResult;
@@ -30,17 +31,29 @@ use crate::codecs::decompress_auto;
 use crate::coordinate::Coordinate;
 use crate::stores::StoreService;
 use std::ops::Range;
-use crate::api::parsing_error::ParsingError;
 
+/// Little-endian magic number at the start of a BigBed file.
 pub const BIGBED_MAGIC: u32 = 0x8789F2EB;
+/// Little-endian magic number at the start of a BigWig file.
 pub const BIGWIG_MAGIC: u32 = 0x888FFC26;
 
+/// Kind of record held in the data blocks read for one coordinate.
 pub enum BigIndexDataType {
+    /// BigWig sections of data points.
     BigWig,
+    /// BigBed BED records.
     BigBed,
-    ZoomData
+    /// Zoom-level summary records, from either file type.
+    ZoomData,
 }
 
+/// Decodes every section in a decompressed BigWig data block and keeps the data points
+/// that overlap `coord`.
+///
+/// # Errors
+///
+/// Returns [`SearchError::ParseError`] if a section is truncated or names a chromosome
+/// that is not in `chr_tree`.
 pub fn decode_bw_data(
     bytes: &[u8],
     chr_tree: &BigwigChrTree,
@@ -65,7 +78,12 @@ pub fn decode_bw_data(
 
     Ok(data_points)
 }
-/// Parses a decompressed BigWig data block and formats each data point that overlaps `coord`.
+
+/// Formats each data point from [`decode_bw_data`] as a tab-separated line.
+///
+/// # Errors
+///
+/// Returns the error from [`decode_bw_data`].
 pub fn get_bw_data_strings(
     bytes: &[u8],
     chr_tree: &BigwigChrTree,
@@ -76,10 +94,16 @@ pub fn get_bw_data_strings(
         .map(|d| format!("{}", d))
         .collect())
 }
-/// Formats the decompressed blocks for one coordinate as text lines.
+
+/// Formats the decompressed blocks for each coordinate as text lines.
 ///
-/// Zoom blocks are formatted as zoom summaries, otherwise as data points.  When
-/// `include_header` is set, the matching column-name line comes first.
+/// The record type is chosen per coordinate by [`get_data_type`]: zoom summaries when the
+/// coordinate used a zoom level, otherwise BigWig data points or BigBed records according
+/// to the file's magic number.  The result has one entry per coordinate, in order.
+///
+/// # Errors
+///
+/// Returns [`SearchError::ParseError`] if the magic number is unknown or a block is malformed.
 pub fn get_lines(
     coordinates: &[Coordinate],
     index_data: &BigWigIndexData,
@@ -96,28 +120,46 @@ pub fn get_lines(
     Ok(lines)
 }
 
-pub fn get_data_type(index_data: &BigWigIndexData, is_zoom: bool) -> Result<BigIndexDataType, ParsingError> {
+/// Picks the record type for a coordinate's data blocks.
+///
+/// # Errors
+///
+/// Returns [`ParsingError::FormatError`] if `is_zoom` is false and the magic number is
+/// neither [`BIGWIG_MAGIC`] nor [`BIGBED_MAGIC`].
+pub fn get_data_type(
+    index_data: &BigWigIndexData,
+    is_zoom: bool,
+) -> Result<BigIndexDataType, ParsingError> {
     if is_zoom {
         Ok(BigIndexDataType::ZoomData)
     } else if index_data.magic == BIGWIG_MAGIC {
         Ok(BigIndexDataType::BigWig)
-    } else if index_data.magic == BIGBED_MAGIC{
+    } else if index_data.magic == BIGBED_MAGIC {
         Ok(BigIndexDataType::BigBed)
     } else {
-        Err(ParsingError::FormatError("Invalid magic string".to_string()))
+        Err(ParsingError::FormatError(
+            "Invalid magic string".to_string(),
+        ))
     }
 }
 
-fn data_to_strings(bytes: &[Vec<u8>], chr_tree: &BigwigChrTree, coord: &Coordinate, data_type: BigIndexDataType) -> Result<Vec<String>, SearchError> {
+fn data_to_strings(
+    bytes: &[Vec<u8>],
+    chr_tree: &BigwigChrTree,
+    coord: &Coordinate,
+    data_type: BigIndexDataType,
+) -> Result<Vec<String>, SearchError> {
     match data_type {
         BigIndexDataType::ZoomData => data_to_zoom_strings(bytes, chr_tree, coord),
         BigIndexDataType::BigWig => data_to_bw_strings(bytes, chr_tree, coord),
         BigIndexDataType::BigBed => data_to_bb_strings(bytes, chr_tree, coord),
     }
 }
-fn data_to_zoom_strings(bytes: &[Vec<u8>],
-                        chr_tree: &BigwigChrTree,
-                        coordinate: &Coordinate) -> Result<Vec<String>, SearchError> {
+fn data_to_zoom_strings(
+    bytes: &[Vec<u8>],
+    chr_tree: &BigwigChrTree,
+    coordinate: &Coordinate,
+) -> Result<Vec<String>, SearchError> {
     let strings = bytes
         .iter()
         .map(|b| get_zoom_strings(b, chr_tree, coordinate))
@@ -125,7 +167,11 @@ fn data_to_zoom_strings(bytes: &[Vec<u8>],
     Ok(strings.into_iter().flatten().collect())
 }
 
-fn data_to_bw_strings(bytes: &[Vec<u8>], chr_tree: &BigwigChrTree, coord: &Coordinate) -> Result<Vec<String>, SearchError> {
+fn data_to_bw_strings(
+    bytes: &[Vec<u8>],
+    chr_tree: &BigwigChrTree,
+    coord: &Coordinate,
+) -> Result<Vec<String>, SearchError> {
     let strings = bytes
         .iter()
         .map(|b| get_bw_data_strings(b, chr_tree, coord))
@@ -133,7 +179,11 @@ fn data_to_bw_strings(bytes: &[Vec<u8>], chr_tree: &BigwigChrTree, coord: &Coord
     Ok(strings.into_iter().flatten().collect())
 }
 
-fn data_to_bb_strings(bytes: &[Vec<u8>], chr_tree: &BigwigChrTree, coord: &Coordinate) -> Result<Vec<String>, SearchError> {
+fn data_to_bb_strings(
+    bytes: &[Vec<u8>],
+    chr_tree: &BigwigChrTree,
+    coord: &Coordinate,
+) -> Result<Vec<String>, SearchError> {
     let strings = bytes
         .iter()
         .map(|b| get_bb_data_strings(b, chr_tree, coord))
@@ -143,7 +193,12 @@ fn data_to_bb_strings(bytes: &[Vec<u8>], chr_tree: &BigwigChrTree, coord: &Coord
 
 /// Cuts each leaf's block out of `data` and decompresses it if `is_compressed`.
 ///
-/// `data` holds the bytes for `range`, which must cover every leaf.
+/// `data` holds the bytes for `range`, which must begin at or before every leaf.  A block
+/// that runs past the end of `data` is cut short, and an empty block is returned as-is.
+///
+/// # Errors
+///
+/// Returns [`CodecError`] if a block fails to decompress.
 pub fn decompress_data(
     data: &[u8],
     leaves: &[RTreeLeaf],
@@ -157,7 +212,7 @@ pub fn decompress_data(
         let end = std::cmp::min(begin + leaf.data_size as usize, data.len());
         let compressed = data[begin..end].to_vec();
 
-        if is_compressed && compressed.len() > 0 {
+        if is_compressed && !compressed.is_empty() {
             let decompressed_block = decompress_auto(&compressed)?;
             decompressed_blocks.push(decompressed_block);
         } else {
@@ -198,11 +253,16 @@ pub fn get_bw_chromosome_id(
 /// `lines` has one entry per coordinate, in the order the coordinates were given.  The
 /// entry is empty when the coordinate names a chromosome that is not in the file or has no
 /// data.  The column-name header is always returned in [`SearchResult::header`].
+///
+/// # Errors
+///
+/// Returns [`SearchError::ReadError`] if the index or data cannot be read,
+/// [`SearchError::CodecError`] if a block fails to decompress, and
+/// [`SearchError::ParseError`] if the index or a data section is malformed.
 pub async fn bigwig_search(
     store_service: &StoreService,
     options: &SearchOptions,
 ) -> Result<SearchResult, SearchError> {
-
     let index = get_bw_index(store_service, options).await?;
     let is_compressed = index.header.is_compressed();
     let (data, index_data) = fetch_data(store_service, &options.coordinates, &index).await?;
@@ -211,55 +271,62 @@ pub async fn bigwig_search(
     let mut result = SearchResult::new();
     result.header = Some(Box::new(BigWigHeader {}));
     result.coordinates = options.coordinates.iter().map(|c| c.to_string()).collect();
-    result.lines = get_lines(&options.coordinates, &index_data, &index.chromosome_tree, &decompressed_data)?;
+    result.lines = get_lines(
+        &options.coordinates,
+        &index_data,
+        &index.chromosome_tree,
+        &decompressed_data,
+    )?;
     result.bigwig_index = Some(index);
 
     Ok(result)
 }
 
-pub async fn get_bw_index(store_service: &StoreService, options: &SearchOptions) -> Result<BigwigIndex, SearchError> {
+/// Returns `options.bigwig_index` if set, otherwise reads the index from `options.file_path`.
+///
+/// # Errors
+///
+/// Returns the error from [`BigwigIndex::new`] when the index has to be read.
+pub async fn get_bw_index(
+    store_service: &StoreService,
+    options: &SearchOptions,
+) -> Result<BigwigIndex, SearchError> {
     match &options.bigwig_index {
         Some(index) => Ok(index.clone()),
         _ => Ok(BigwigIndex::new(store_service, &options.file_path).await?),
     }
 }
 
-pub fn get_data_lines(
-    coordinates: &[Coordinate],
-    index_data: &BigWigIndexData,
-    index: &BigwigIndex,
-    decompressed_data: &[Vec<Vec<u8>>],
-    is_bw: bool,
-) -> Result<Vec<Vec<String>>, SearchError> {
-    let mut lines: Vec<Vec<String>> = Vec::new();
-    for (i, coord) in coordinates.iter().enumerate() {
-        let is_zoom = index_data.zoom_headers[i].is_some();
-        let new_lines = if is_zoom {
-            data_to_zoom_strings(&decompressed_data[i], &index.chromosome_tree, coord)?
-        } else if is_bw {
-            data_to_bw_strings(&decompressed_data[i], &index.chromosome_tree, coord)?
-        } else {
-            data_to_bb_strings(&decompressed_data[i], &index.chromosome_tree, coord)?
-        };
-        lines.push(new_lines);
-    }
-    Ok(lines)
-}
-
+/// R-tree lookup results for a list of coordinates.
+///
+/// Every `Vec` has one entry per coordinate, in the order the coordinates were given.
 pub struct BigWigIndexData {
+    /// Magic number from the file header.
     pub magic: u32,
+    /// Byte range spanning the coordinate's leaves; see [`get_range_from_leaves`].
     pub ranges: Vec<Range<u64>>,
+    /// R-tree leaves overlapping the coordinate; empty if none or the chromosome is unknown.
     pub leaves: Vec<Vec<RTreeLeaf>>,
+    /// Zoom level used for the coordinate, or `None` for full-resolution data.
     pub zoom_headers: Vec<Option<ZoomHeader>>,
+    /// Path of the file the index belongs to.
     pub file_path: String,
 }
 
+/// Finds the zoom level and overlapping R-tree leaves for each coordinate.
+///
+/// A coordinate whose chromosome is not in the file gets no leaves and no zoom header.
+///
+/// # Errors
+///
+/// Returns [`SearchError::ReadError`] if an R-tree cannot be read and
+/// [`SearchError::ParseError`] if it is malformed.
 pub async fn read_index(
     store_service: &StoreService,
     coordinates: &[Coordinate],
     index: &BigwigIndex,
 ) -> Result<BigWigIndexData, SearchError> {
-    let magic = index.header.magic.clone();
+    let magic = index.header.magic;
     let mut ranges: Vec<Range<u64>> = Vec::with_capacity(coordinates.len());
     let mut leaves: Vec<Vec<RTreeLeaf>> = Vec::with_capacity(coordinates.len());
     let mut zoom_headers: Vec<Option<ZoomHeader>> = Vec::with_capacity(coordinates.len());
@@ -292,24 +359,30 @@ pub async fn read_index(
     })
 }
 
+/// Returns the byte range to fetch for each coordinate, `0..0` for coordinates with no leaves.
 pub fn get_ranges(coordinates: &[Coordinate], index_data: &BigWigIndexData) -> Vec<Range<u64>> {
     let mut fetch_ranges: Vec<Range<u64>> = Vec::new();
     for i in 0..coordinates.len() {
         if !index_data.leaves[i].is_empty() {
             let range = index_data.ranges[i].clone();
             fetch_ranges.push(range);
-        }
-        else {
-            // store fetch_ranges will ignore empty ranges and keep results inline with coordinates
-            fetch_ranges.push(Range {
-                start: 0,
-                end: 0
-            });
+        } else {
+            // An empty range keeps one fetch result per coordinate, so results stay aligned with coordinates.
+            fetch_ranges.push(Range { start: 0, end: 0 });
         }
     }
     fetch_ranges
 }
 
+/// Looks up each coordinate in the index and fetches its raw data bytes.
+///
+/// Returns one byte buffer per coordinate, aligned with the returned [`BigWigIndexData`].
+/// The buffers are still compressed if the file is.
+///
+/// # Errors
+///
+/// Returns the error from [`read_index`], or [`SearchError::ReadError`] if the data
+/// cannot be read.
 pub async fn fetch_data(
     store_service: &StoreService,
     coordinates: &[Coordinate],
@@ -325,27 +398,37 @@ pub async fn fetch_data(
     Ok((data, index_data))
 }
 
+/// Splits each coordinate's bytes from [`fetch_data`] into its leaf blocks, decompressing
+/// them if `is_compressed`.
+///
+/// # Errors
+///
+/// Returns [`SearchError::CodecError`] if a block fails to decompress.
 pub fn decompress(
     data: &[Vec<u8>],
     index_data: &BigWigIndexData,
-    is_compressed: bool
+    is_compressed: bool,
 ) -> Result<Vec<Vec<Vec<u8>>>, SearchError> {
     let mut decompressed_data: Vec<Vec<Vec<u8>>> = Vec::new();
 
     for (i, data_point) in data.iter().enumerate() {
-        let decompressed =
-            decompress_data(data_point, &index_data.leaves[i], &index_data.ranges[i], is_compressed).map_err(
-                |e| SearchError::CodecError {
-                    path: index_data.file_path.clone(),
-                    source: e,
-                },
-            )?;
+        let decompressed = decompress_data(
+            data_point,
+            &index_data.leaves[i],
+            &index_data.ranges[i],
+            is_compressed,
+        )
+        .map_err(|e| SearchError::CodecError {
+            path: index_data.file_path.clone(),
+            source: e,
+        })?;
         decompressed_data.push(decompressed);
     }
 
     Ok(decompressed_data)
 }
 
+/// Returns `columns` joined by tabs as a single line, or nothing if `include_header` is false.
 pub fn get_header_lines(columns: &[&str], include_header: bool) -> Vec<String> {
     if include_header {
         vec![

@@ -1,7 +1,7 @@
-use thiserror::Error;
 use crate::api::parsing_error::ParsingError;
 use crate::codecs::codec_error::CodecError;
 use crate::stores::error::StoreError;
+use thiserror::Error;
 
 /// Unified error returned by [`crate::api::search::search_features`] and the
 /// format-specific search functions.
@@ -27,20 +27,17 @@ pub enum SearchError {
     AbsolutePathError {
         path: String,
         #[source]
-        source: std::io::Error
+        source: std::io::Error,
     },
 
     #[error("Invalid range request ({requested}) => {reason}")]
-    InvalidRequest {
-        requested: String,
-        reason: String
-    },
+    InvalidRequest { requested: String, reason: String },
 
     #[error("Error reading {path}")]
     ReadError {
         path: String,
         #[source]
-        source: StoreError
+        source: StoreError,
     },
 
     #[error("Error parsing file")]
@@ -50,11 +47,9 @@ pub enum SearchError {
     CodecError {
         path: String,
         #[source]
-        source: CodecError
+        source: CodecError,
     },
 
     #[error("File not found {path}")]
-    NotFound {
-        path: String
-    },
+    NotFound { path: String },
 }

@@ -6,8 +6,8 @@ use crate::bigwig::index::bigwig_index::BigwigIndex;
 use crate::coordinate::Coordinate;
 use crate::fasta::fai::FaiIndex;
 use crate::models::coordinate_system::CoordinateSystem;
-use crate::tabix::tabix_index::TabixIndex;
 use crate::tabix::tabix_header::TabixHeader;
+use crate::tabix::tabix_index::TabixIndex;
 use crate::utils::get_output_format;
 use serde::{Deserialize, Serialize};
 // Copyright 2026 Seqa23

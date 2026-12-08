@@ -368,7 +368,6 @@ impl Display for VcfLine {
 }
 
 impl Feature for VcfLine {
-
     fn coordinate(&self) -> Coordinate {
         Coordinate {
             chromosome: self.get_chromosome(),
@@ -441,10 +440,7 @@ mod test {
         assert_eq!(record.get_info_val("SVTYPE"), Some("CNV".to_string()));
         assert_eq!(record.get_variant_type(), Ok(VariantType::CnLoss));
         assert_eq!(record.sample_data.len(), 1);
-        assert_eq!(
-            record.id,
-            "Canvas:LOSS:1:25274840-25315204".to_owned()
-        );
+        assert_eq!(record.id, "Canvas:LOSS:1:25274840-25315204".to_owned());
         assert_eq!(record.get_begin(), 25_274_839);
         assert_eq!(record.get_end(), 25_315_204);
         assert_eq!(record.get_length(), 40_365);

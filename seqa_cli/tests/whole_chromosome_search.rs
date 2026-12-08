@@ -41,5 +41,8 @@ fn whole_chrx_search_prints_records_beyond_the_hg19_length() {
     let all_on_chrx = records.iter().all(|record| record.starts_with("chrX\t"));
     assert!(all_on_chrx);
     let last_record = records.last().unwrap();
-    assert!(last_record.starts_with("chrX\t156017606\t"), "{last_record}");
+    assert!(
+        last_record.starts_with("chrX\t156017606\t"),
+        "{last_record}"
+    );
 }

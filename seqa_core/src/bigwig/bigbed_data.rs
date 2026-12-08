@@ -19,25 +19,40 @@ use crate::bigwig::index::r_tree::overlaps::Overlaps;
 use crate::{bigwig::index::chr_tree::BigwigChrTree, byte_util::read_u32};
 use std::fmt::{Display, Formatter};
 
-/// Binary BED data record from BigBed file
-/// Format: chromId (4), chromStart (4), chromEnd (4), rest (zero-terminated string)
+/// One BED record decoded from a BigBed data block.
+///
+/// On disk a record is: chromId (4), chromStart (4), chromEnd (4), rest (zero-terminated string).
 #[derive(Debug, Clone, Default)]
 pub struct BigbedData {
+    /// Chromosome id from the file's chromosome tree.
     pub chrom_id: u32,
+    /// Chromosome name for `chrom_id`, or `chr<id>` if the tree does not contain it.
     pub chrom_name: String,
+    /// 0-based begin of the feature.
     pub chrom_start: u32,
+    /// 0-based exclusive end of the feature.
     pub chrom_end: u32,
-    pub rest: Vec<u8>, // Tab-separated fields past the first three
-    pub size: usize,  // Total byte size of this record
+    /// Raw bytes of the tab-separated fields past the first three, without the terminator.
+    pub rest: Vec<u8>,
+    /// Bytes this record occupies in the block, including the zero terminator.
+    pub size: usize,
 }
 
 impl BigbedData {
-    pub const HEADER_SIZE: usize = 12; // chromId + chromStart + chromEnd
+    /// Byte size of the fixed chromId, chromStart and chromEnd fields.
+    pub const HEADER_SIZE: usize = 12;
 
+    /// Column names for the first three fields of a formatted record.
     pub const COLUMNS: [&str; 3] = ["# chromosome", "begin", "end"];
 
-    /// Parse a BigBed record from bytes
-    /// Records are: chromId (4), chromStart (4), chromEnd (4), rest (zero-terminated string)
+    /// Decodes the BigBed record at the start of `bytes`.
+    ///
+    /// `bytes` may run on past the record; [`BigbedData::size`] says where the next one begins.
+    /// An id missing from `chr_tree` is named `chr<id>` rather than rejected.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SearchError::ParseError`] if `bytes` is shorter than [`BigbedData::HEADER_SIZE`].
     pub fn from_bytes(bytes: &[u8], chr_tree: &BigwigChrTree) -> Result<Self, SearchError> {
         if bytes.len() < Self::HEADER_SIZE {
             return Err(SearchError::ParseError(ParsingError::InsufficientBytes));
@@ -49,7 +64,6 @@ impl BigbedData {
         i += 4;
         let chrom_end = read_u32(bytes, i)?;
 
-        // Find the null terminator for the rest string
         let rest_bytes = &bytes[Self::HEADER_SIZE..];
         let null_pos = rest_bytes
             .iter()
@@ -58,8 +72,11 @@ impl BigbedData {
 
         let rest = rest_bytes[..null_pos].to_vec();
 
-        // Total size: header + rest string + null terminator (if present)
-        let size = Self::HEADER_SIZE + null_pos + 1;
+        let size = if null_pos == rest_bytes.len() {
+            Self::HEADER_SIZE + rest_bytes.len()
+        } else {
+            Self::HEADER_SIZE + null_pos + 1
+        };
 
         let chrom_name = chr_tree
             .get_chromosome_name(chrom_id)
@@ -96,9 +113,9 @@ impl Display for BigbedData {
 }
 
 impl Overlaps for BigbedData {
-    fn overlaps(&self, chrom_id1: u32, chrom_id2: u32, start: u32, end: u32) -> bool {
+    fn overlaps(&self, chrom_id1: u32, chrom_id2: u32, begin: u32, end: u32) -> bool {
         ((chrom_id2 > self.chrom_id) || (chrom_id2 == self.chrom_id && end > self.chrom_start))
             && ((chrom_id1 < self.chrom_id)
-                || (chrom_id1 == self.chrom_id && start < self.chrom_end))
+                || (chrom_id1 == self.chrom_id && begin < self.chrom_end))
     }
 }

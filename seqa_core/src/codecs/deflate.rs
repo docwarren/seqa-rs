@@ -13,9 +13,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use crate::codecs::codec_error::CodecError;
 use flate2::read::DeflateDecoder;
 use std::io::Read;
-use crate::codecs::codec_error::CodecError;
 
 pub fn decompress_deflate(compressed_data: &[u8]) -> Result<Vec<u8>, CodecError> {
     let mut decoder = DeflateDecoder::new(compressed_data);
@@ -25,7 +25,7 @@ pub fn decompress_deflate(compressed_data: &[u8]) -> Result<Vec<u8>, CodecError>
         Ok(_) => Ok(decompressed_data),
         Err(e) => Err(CodecError::ReaderError {
             decoder_used: "Deflate".to_string(),
-            source: e
+            source: e,
         }),
     }
 }

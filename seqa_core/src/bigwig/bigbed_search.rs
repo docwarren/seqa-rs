@@ -17,14 +17,17 @@ use crate::api::search_options::SearchOptions;
 use crate::api::search_result::SearchResult;
 use crate::bigwig::bigbed_data::BigbedData;
 use crate::bigwig::bigbed_header::BigBedHeader;
-use crate::bigwig::bigwig_search::{decompress, fetch_data};
-use crate::bigwig::bigwig_search::get_data_lines;
-use crate::bigwig::index::bigwig_index::BigwigIndex;
+use crate::bigwig::bigwig_search::{decompress, fetch_data, get_bw_index, get_lines};
 use crate::bigwig::index::chr_tree::BigwigChrTree;
 use crate::bigwig::index::r_tree::overlaps::Overlaps;
 use crate::coordinate::Coordinate;
 use crate::stores::StoreService;
 
+/// Decodes every record in a decompressed BigBed data block and keeps those that overlap `coord`.
+///
+/// # Errors
+///
+/// Returns [`SearchError::ParseError`] if a record in the block is truncated.
 pub fn decode_bb_data(
     bytes: &[u8],
     chr_tree: &BigwigChrTree,
@@ -52,7 +55,12 @@ pub fn decode_bb_data(
 
     Ok(data)
 }
-/// Parses a decompressed BigBed data block and formats each record that overlaps `coord`.
+
+/// Formats each record from [`decode_bb_data`] as a tab-separated line.
+///
+/// # Errors
+///
+/// Returns the error from [`decode_bb_data`].
 pub fn get_bb_data_strings(
     bytes: &[u8],
     chr_tree: &BigwigChrTree,
@@ -74,26 +82,30 @@ pub fn get_bb_data_strings(
 /// `lines` has one entry per coordinate, in the order the coordinates were given.  The
 /// entry is empty when the coordinate names a chromosome that is not in the file or has no
 /// records.  The column-name header is always returned in [`SearchResult::header`].
+///
+/// # Errors
+///
+/// Returns [`SearchError::ReadError`] if the index or data cannot be read,
+/// [`SearchError::CodecError`] if a block fails to decompress, and
+/// [`SearchError::ParseError`] if the index or a record is malformed.
 pub async fn bigbed_search(
     store_service: &StoreService,
     options: &SearchOptions,
 ) -> Result<SearchResult, SearchError> {
+    let index = get_bw_index(store_service, options).await?;
+    let is_compressed = index.header.is_compressed();
+    let (data, index_data) = fetch_data(store_service, &options.coordinates, &index).await?;
+    let decompressed_data = decompress(&data, &index_data, is_compressed)?;
+
     let mut result = SearchResult::new();
     result.header = Some(Box::new(BigBedHeader {}));
     result.coordinates = options.coordinates.iter().map(|c| c.to_string()).collect();
-
-    let index = match &options.bigbed_index {
-        Some(index) => index,
-        _ => &BigwigIndex::new(store_service, &options.file_path).await?,
-    };
-
-    let is_compressed = index.header.is_compressed();
-
+    result.lines = get_lines(
+        &options.coordinates,
+        &index_data,
+        &index.chromosome_tree,
+        &decompressed_data,
+    )?;
     result.bigbed_index = Some(index.clone());
-
-    let (data, index_data) = fetch_data(store_service, &options.coordinates, index).await?;
-    let decompressed_data = decompress(&data, &index_data, is_compressed)?;
-
-    result.lines = get_data_lines(&options.coordinates, &index_data, &index, &decompressed_data, false)?;
     Ok(result)
 }

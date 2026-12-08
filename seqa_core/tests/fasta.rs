@@ -59,11 +59,17 @@ async fn fasta_multiple_coordinates() {
     use seqa_core::api::search_options::SearchOptions;
     use seqa_core::stores::StoreService;
 
-    let options = SearchOptions::new(S3_FASTA, &vec!["chr1:10001-10100".to_string(), "chr2:10001-10100".to_string()])
-        .unwrap()
-        .set_index_path(S3_FASTA_INDEX)
-        .set_output_format("fasta")
-        .set_include_header(false);
+    let options = SearchOptions::new(
+        S3_FASTA,
+        &vec![
+            "chr1:10001-10100".to_string(),
+            "chr2:10001-10100".to_string(),
+        ],
+    )
+    .unwrap()
+    .set_index_path(S3_FASTA_INDEX)
+    .set_output_format("fasta")
+    .set_include_header(false);
 
     let store_service = StoreService::new();
     let result = search_features(&store_service, &options)

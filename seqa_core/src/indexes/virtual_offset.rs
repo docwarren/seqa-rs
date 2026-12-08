@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 pub struct VirtualOffset {
     pub virtual_pointer: u64,
     pub block_offset: u64,
-    pub decompressed_offset: u64
+    pub decompressed_offset: u64,
 }
 
 impl VirtualOffset {
@@ -28,7 +28,7 @@ impl VirtualOffset {
         VirtualOffset {
             virtual_pointer,
             block_offset,
-            decompressed_offset
+            decompressed_offset,
         }
     }
 }
