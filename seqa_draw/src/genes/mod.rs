@@ -18,5 +18,5 @@ pub async fn search(
     let index = BigwigIndex::new(service, file).await?;
     let data = fetch_data(&service, coordinates, &index).await?;
 
-    Ok(data)
+    Ok(vec![])
 }

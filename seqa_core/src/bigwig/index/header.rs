@@ -15,10 +15,11 @@
 
 use serde::{Deserialize, Serialize};
 use crate::api::parsing_error::ParsingError;
+use crate::byte_util::{read_u16, read_u32, read_u64};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BigwigHeader {
-	pub magic: String,  // 4 bytes
+	pub magic: u32,
 	pub version: u16,
 	pub zoom_levels: u16,
 	pub chromosome_tree_offset: u64,
@@ -41,7 +42,7 @@ impl Default for BigwigHeader {
 impl BigwigHeader {
 	pub fn new() -> Self {
 		BigwigHeader {
-			magic: String::from("BIGW"),
+			magic: 0,
 			version: 0,
 			zoom_levels: 0,
 			chromosome_tree_offset: 0,
@@ -61,18 +62,18 @@ impl BigwigHeader {
 			return Err(ParsingError::InsufficientBytes);
 		}
 
-		let magic = String::from_utf8_lossy(&bytes[0..4]).to_string();
-		let version = u16::from_le_bytes(bytes[4..6].try_into()?);
-		let zoom_levels = u16::from_le_bytes(bytes[6..8].try_into()?);
-		let chromosome_tree_offset = u64::from_le_bytes(bytes[8..16].try_into()?);
-		let full_data_offset = u64::from_le_bytes(bytes[16..24].try_into()?);
-		let full_index_offset = u64::from_le_bytes(bytes[24..32].try_into()?);
-		let field_count = u16::from_le_bytes(bytes[32..34].try_into()?);
-		let defined_field_count = u16::from_le_bytes(bytes[34..36].try_into()?);
-		let auto_sql_offset = u64::from_le_bytes(bytes[36..44].try_into()?);
-		let total_summary_offset = u64::from_le_bytes(bytes[44..52].try_into()?);
-		let uncompress_buf_size = u32::from_le_bytes(bytes[52..56].try_into()?);
-		let reserved = u64::from_le_bytes(bytes[56..64].try_into()?);
+		let magic = read_u32(bytes, 0)?;
+		let version = read_u16(bytes, 4)?;
+		let zoom_levels = read_u16(bytes, 6)?;
+		let chromosome_tree_offset = read_u64(bytes, 8)?;
+		let full_data_offset = read_u64(bytes, 16)?;
+		let full_index_offset = read_u64(bytes, 24)?;
+		let field_count = read_u16(bytes, 32)?;
+		let defined_field_count = read_u16(bytes, 34)?;
+		let auto_sql_offset = read_u64(bytes, 36)?;
+		let total_summary_offset = read_u64(bytes, 44)?;
+		let uncompress_buf_size = read_u32(bytes, 52)?;
+		let reserved = read_u64(bytes, 56)?;
 
 		// Note: reserved field may be non-zero in some BigBed files
 		// The spec says it should be 0, but we don't enforce this

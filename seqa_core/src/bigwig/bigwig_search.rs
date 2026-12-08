@@ -30,6 +30,16 @@ use crate::codecs::decompress_auto;
 use crate::coordinate::Coordinate;
 use crate::stores::StoreService;
 use std::ops::Range;
+use crate::api::parsing_error::ParsingError;
+
+pub const BIGBED_MAGIC: u32 = 0x8789F2EB;
+pub const BIGWIG_MAGIC: u32 = 0x888FFC26;
+
+pub enum BigIndexDataType {
+    BigWig,
+    BigBed,
+    ZoomData
+}
 
 pub fn decode_bw_data(
     bytes: &[u8],
@@ -70,26 +80,65 @@ pub fn get_bw_data_strings(
 ///
 /// Zoom blocks are formatted as zoom summaries, otherwise as data points.  When
 /// `include_header` is set, the matching column-name line comes first.
-fn data_to_lines(
-    bytes: &[Vec<u8>],
+pub fn get_lines(
+    coordinates: &[Coordinate],
+    index_data: &BigWigIndexData,
     chr_tree: &BigwigChrTree,
-    coordinate: &Coordinate,
-    is_zoom: bool,
-    is_bw: bool,
-) -> Result<Vec<String>, SearchError> {
-    let mut str_array = vec![];
-
-    for block in bytes {
-        let strings = if is_zoom {
-            get_zoom_strings(block, chr_tree, coordinate)?
-        } else if is_bw {
-            get_bw_data_strings(block, chr_tree, coordinate)?
-        } else {
-            get_bb_data_strings(block, chr_tree, coordinate)?
-        };
-        str_array.extend(strings);
+    decompressed_data: &[Vec<Vec<u8>>],
+) -> Result<Vec<Vec<String>>, SearchError> {
+    let mut lines: Vec<Vec<String>> = Vec::new();
+    for (i, coord) in coordinates.iter().enumerate() {
+        let data_type = get_data_type(index_data, index_data.zoom_headers[i].is_some())?;
+        let bytes = &decompressed_data[i];
+        let new_lines = data_to_strings(bytes, chr_tree, coord, data_type)?;
+        lines.push(new_lines);
     }
-    Ok(str_array)
+    Ok(lines)
+}
+
+pub fn get_data_type(index_data: &BigWigIndexData, is_zoom: bool) -> Result<BigIndexDataType, ParsingError> {
+    if is_zoom {
+        Ok(BigIndexDataType::ZoomData)
+    } else if index_data.magic == BIGWIG_MAGIC {
+        Ok(BigIndexDataType::BigWig)
+    } else if index_data.magic == BIGBED_MAGIC{
+        Ok(BigIndexDataType::BigBed)
+    } else {
+        Err(ParsingError::FormatError("Invalid magic string".to_string()))
+    }
+}
+
+fn data_to_strings(bytes: &[Vec<u8>], chr_tree: &BigwigChrTree, coord: &Coordinate, data_type: BigIndexDataType) -> Result<Vec<String>, SearchError> {
+    match data_type {
+        BigIndexDataType::ZoomData => data_to_zoom_strings(bytes, chr_tree, coord),
+        BigIndexDataType::BigWig => data_to_bw_strings(bytes, chr_tree, coord),
+        BigIndexDataType::BigBed => data_to_bb_strings(bytes, chr_tree, coord),
+    }
+}
+fn data_to_zoom_strings(bytes: &[Vec<u8>],
+                        chr_tree: &BigwigChrTree,
+                        coordinate: &Coordinate) -> Result<Vec<String>, SearchError> {
+    let strings = bytes
+        .iter()
+        .map(|b| get_zoom_strings(b, chr_tree, coordinate))
+        .collect::<Result<Vec<Vec<String>>, SearchError>>()?;
+    Ok(strings.into_iter().flatten().collect())
+}
+
+fn data_to_bw_strings(bytes: &[Vec<u8>], chr_tree: &BigwigChrTree, coord: &Coordinate) -> Result<Vec<String>, SearchError> {
+    let strings = bytes
+        .iter()
+        .map(|b| get_bw_data_strings(b, chr_tree, coord))
+        .collect::<Result<Vec<Vec<String>>, SearchError>>()?;
+    Ok(strings.into_iter().flatten().collect())
+}
+
+fn data_to_bb_strings(bytes: &[Vec<u8>], chr_tree: &BigwigChrTree, coord: &Coordinate) -> Result<Vec<String>, SearchError> {
+    let strings = bytes
+        .iter()
+        .map(|b| get_bb_data_strings(b, chr_tree, coord))
+        .collect::<Result<Vec<Vec<String>>, SearchError>>()?;
+    Ok(strings.into_iter().flatten().collect())
 }
 
 /// Cuts each leaf's block out of `data` and decompresses it if `is_compressed`.
@@ -153,22 +202,26 @@ pub async fn bigwig_search(
     store_service: &StoreService,
     options: &SearchOptions,
 ) -> Result<SearchResult, SearchError> {
+
+    let index = get_bw_index(store_service, options).await?;
+    let is_compressed = index.header.is_compressed();
+    let (data, index_data) = fetch_data(store_service, &options.coordinates, &index).await?;
+    let decompressed_data = decompress(&data, &index_data, is_compressed)?;
+
     let mut result = SearchResult::new();
     result.header = Some(Box::new(BigWigHeader {}));
     result.coordinates = options.coordinates.iter().map(|c| c.to_string()).collect();
-    let coordinates = options.coordinates.clone();
+    result.lines = get_lines(&options.coordinates, &index_data, &index.chromosome_tree, &decompressed_data)?;
+    result.bigwig_index = Some(index);
 
-    let index = match &options.bigwig_index {
-        Some(index) => index,
-        _ => &BigwigIndex::new(store_service, &options.file_path).await?,
-    };
-    let is_compressed = index.header.is_compressed();
-    result.bigwig_index = Some(index.clone());
-
-    let (data, index_data) = fetch_data(store_service, &options.coordinates, index).await?;
-    let decompressed_data = decompress(&data, &index_data, is_compressed)?;
-    result.lines = get_data_lines(&coordinates, &index_data, &index, &decompressed_data, true)?;
     Ok(result)
+}
+
+pub async fn get_bw_index(store_service: &StoreService, options: &SearchOptions) -> Result<BigwigIndex, SearchError> {
+    match &options.bigwig_index {
+        Some(index) => Ok(index.clone()),
+        _ => Ok(BigwigIndex::new(store_service, &options.file_path).await?),
+    }
 }
 
 pub fn get_data_lines(
@@ -180,19 +233,21 @@ pub fn get_data_lines(
 ) -> Result<Vec<Vec<String>>, SearchError> {
     let mut lines: Vec<Vec<String>> = Vec::new();
     for (i, coord) in coordinates.iter().enumerate() {
-        let new_lines = data_to_lines(
-            &decompressed_data[i],
-            &index.chromosome_tree,
-            coord,
-            index_data.zoom_headers[i].is_some(),
-            is_bw,
-        )?;
+        let is_zoom = index_data.zoom_headers[i].is_some();
+        let new_lines = if is_zoom {
+            data_to_zoom_strings(&decompressed_data[i], &index.chromosome_tree, coord)?
+        } else if is_bw {
+            data_to_bw_strings(&decompressed_data[i], &index.chromosome_tree, coord)?
+        } else {
+            data_to_bb_strings(&decompressed_data[i], &index.chromosome_tree, coord)?
+        };
         lines.push(new_lines);
     }
     Ok(lines)
 }
 
 pub struct BigWigIndexData {
+    pub magic: u32,
     pub ranges: Vec<Range<u64>>,
     pub leaves: Vec<Vec<RTreeLeaf>>,
     pub zoom_headers: Vec<Option<ZoomHeader>>,
@@ -204,6 +259,7 @@ pub async fn read_index(
     coordinates: &[Coordinate],
     index: &BigwigIndex,
 ) -> Result<BigWigIndexData, SearchError> {
+    let magic = index.header.magic.clone();
     let mut ranges: Vec<Range<u64>> = Vec::with_capacity(coordinates.len());
     let mut leaves: Vec<Vec<RTreeLeaf>> = Vec::with_capacity(coordinates.len());
     let mut zoom_headers: Vec<Option<ZoomHeader>> = Vec::with_capacity(coordinates.len());
@@ -228,6 +284,7 @@ pub async fn read_index(
         zoom_headers.push(zoom_header);
     }
     Ok(BigWigIndexData {
+        magic,
         ranges,
         leaves,
         zoom_headers,

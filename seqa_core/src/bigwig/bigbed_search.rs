@@ -82,11 +82,11 @@ pub async fn bigbed_search(
     result.header = Some(Box::new(BigBedHeader {}));
     result.coordinates = options.coordinates.iter().map(|c| c.to_string()).collect();
 
-    let coordinates = options.coordinates.clone();
     let index = match &options.bigbed_index {
         Some(index) => index,
         _ => &BigwigIndex::new(store_service, &options.file_path).await?,
     };
+    
     let is_compressed = index.header.is_compressed();
 
     result.bigbed_index = Some(index.clone());
@@ -94,6 +94,6 @@ pub async fn bigbed_search(
     let (data, index_data) = fetch_data(store_service, &options.coordinates, index).await?;
     let decompressed_data = decompress(&data, &index_data, is_compressed)?;
 
-    result.lines = get_data_lines(&coordinates, &index_data, &index, &decompressed_data, false)?;
+    result.lines = get_data_lines(&options.coordinates, &index_data, &index, &decompressed_data, false)?;
     Ok(result)
 }
