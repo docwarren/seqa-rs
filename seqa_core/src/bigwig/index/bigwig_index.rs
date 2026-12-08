@@ -77,8 +77,27 @@ impl BigwigIndex {
         zoom_header: &ZoomHeader,
         path_str: &str,
     ) -> Result<u64, SearchError> {
-        match self.get_next_zoom_header(zoom_header) {
-            Some(next) => Ok(next.index_offset),
+        let header = self.get_next_zoom_header(zoom_header);
+        Self::get_offset_from_header(store, path_str, header).await
+    }
+
+    /// Returns the byte offset where the full-resolution R-tree ends: the first zoom
+    /// header's index offset, or the file size if there are no zoom levels.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SearchError::ReadError`] if the file size cannot be read.
+    pub async fn get_full_index_end(
+        &self,
+        store: &StoreService,
+        path_str: &str,
+    ) -> Result<u64, SearchError> {
+        Self::get_offset_from_header(store, path_str, self.zoom_headers.first().cloned()).await
+    }
+
+    async fn get_offset_from_header(store: &StoreService, path_str: &str, header: Option<ZoomHeader>) -> Result<u64, SearchError> {
+        match header {
+            Some(h) => Ok(h.index_offset),
             None => {
                 Ok(store
                     .get_file_size(path_str)
@@ -101,31 +120,6 @@ impl BigwigIndex {
         match index {
             Some(i) => zoom_headers.get(i + 1).cloned(),
             _ => None,
-        }
-    }
-
-    /// Returns the byte offset where the full-resolution R-tree ends: the first zoom
-    /// header's index offset, or the file size if there are no zoom levels.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`SearchError::ReadError`] if the file size cannot be read.
-    pub async fn get_full_index_end(
-        &self,
-        store: &StoreService,
-        path_str: &str,
-    ) -> Result<u64, SearchError> {
-        match self.zoom_headers.first() {
-            Some(zoom) => Ok(zoom.index_offset),
-            None => {
-                Ok(store
-                    .get_file_size(path_str)
-                    .await
-                    .map_err(|e| SearchError::ReadError {
-                        path: path_str.to_string(),
-                        source: e,
-                    })?)
-            }
         }
     }
 
