@@ -79,7 +79,8 @@
 
 pub mod api;
 pub(crate) mod bam;
-pub(crate) mod bigwig;
+pub mod bigwig;
+pub(crate) mod byte_util;
 pub(crate) mod codecs;
 pub mod coordinate;
 pub(crate) mod fasta;
@@ -91,7 +92,6 @@ pub mod stores;
 pub(crate) mod tabix;
 pub(crate) mod traits;
 pub mod utils;
-pub(crate) mod byte_util;
 
 // Index and header types returned in `SearchResult` and accepted by `SearchOptions`, so
 // callers can cache them between searches.

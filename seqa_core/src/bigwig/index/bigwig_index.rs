@@ -15,12 +15,12 @@ use crate::stores::StoreService;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct BigwigIndex {
-    pub(crate) header: header::BigwigHeader,
-    pub(crate) zoom_headers: Vec<ZoomHeader>,
-    pub(crate) total_summary: TotalSummary,
-    pub(crate) chromosome_tree: BigwigChrTree,
-    pub(crate) data_count: u32,
-    pub(crate) file_path: String,
+    pub header: header::BigwigHeader,
+    pub zoom_headers: Vec<ZoomHeader>,
+    pub total_summary: TotalSummary,
+    pub chromosome_tree: BigwigChrTree,
+    pub data_count: u32,
+    pub file_path: String,
 }
 
 impl BigwigIndex {
@@ -42,11 +42,12 @@ impl BigwigIndex {
         })
     }
 
-    pub fn get_zoom_header(&self, coords: &Coordinate) -> Option<&ZoomHeader> {
+    pub fn get_zoom_header(&self, coords: &Coordinate) -> Option<ZoomHeader> {
         let reduction_level = (coords.get_length() as f32) / DEFAULT_ZOOM_PIXELS;
         self.zoom_headers
             .iter()
             .find(|zoom| zoom.matches(reduction_level))
+            .map(|zoom| zoom.clone())
     }
 
     pub async fn get_end_for_zoom_header(
