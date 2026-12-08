@@ -27,7 +27,7 @@ pub struct BigbedData {
     pub chrom_name: String,
     pub chrom_start: u32,
     pub chrom_end: u32,
-    pub rest: String, // Tab-separated fields past the first three
+    pub rest: Vec<u8>, // Tab-separated fields past the first three
     pub size: usize,  // Total byte size of this record
 }
 
@@ -56,7 +56,7 @@ impl BigbedData {
             .position(|&b| b == 0)
             .unwrap_or(rest_bytes.len());
 
-        let rest = String::from_utf8_lossy(&rest_bytes[..null_pos]).to_string();
+        let rest = rest_bytes[..null_pos].to_vec();
 
         // Total size: header + rest string + null terminator (if present)
         let size = Self::HEADER_SIZE + null_pos + 1;
@@ -85,10 +85,11 @@ impl Display for BigbedData {
                 self.chrom_name, self.chrom_start, self.chrom_end
             )
         } else {
+            let rest = String::from_utf8_lossy(&self.rest).to_string();
             write!(
                 f,
                 "{}\t{}\t{}\t{}",
-                self.chrom_name, self.chrom_start, self.chrom_end, self.rest
+                self.chrom_name, self.chrom_start, self.chrom_end, rest
             )
         }
     }

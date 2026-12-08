@@ -17,7 +17,7 @@ use crate::api::search_options::SearchOptions;
 use crate::api::search_result::SearchResult;
 use crate::bigwig::bigbed_data::BigbedData;
 use crate::bigwig::bigbed_header::BigBedHeader;
-pub use crate::bigwig::bigwig_search::{decompress, fetch_data};
+use crate::bigwig::bigwig_search::{decompress, fetch_data};
 use crate::bigwig::bigwig_search::get_data_lines;
 use crate::bigwig::index::bigwig_index::BigwigIndex;
 use crate::bigwig::index::chr_tree::BigwigChrTree;
@@ -86,7 +86,7 @@ pub async fn bigbed_search(
         Some(index) => index,
         _ => &BigwigIndex::new(store_service, &options.file_path).await?,
     };
-    
+
     let is_compressed = index.header.is_compressed();
 
     result.bigbed_index = Some(index.clone());

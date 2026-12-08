@@ -1,9 +1,0 @@
-[package]
-name = "seqa_draw"
-version = "0.1.0"
-edition = "2024"
-
-[dependencies]
-seqa_core = { version = "11.1.0", path = "../seqa_core" }
-thiserror = "2.0.21"
-tokio = { version = "1.54.1", features = ["macros", "rt", "rt-multi-thread"] }
